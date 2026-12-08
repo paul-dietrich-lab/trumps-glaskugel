@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Dienstag, 08.12.2026, 20:20 Uhr (Abendsitzung). Nächste Sitzung: morgen ab 20 Uhr.
+Stand: Dienstag, 08.12.2026, 23:45 Uhr (Nachtsitzung). Nächste Sitzung: Mittwoch ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -18,30 +18,35 @@ Stand: Dienstag, 08.12.2026, 20:20 Uhr (Abendsitzung). Nächste Sitzung: morgen 
 2. **Backtest gebaut** (`cloud/backtest/`): gleiche Prompts und Regeln wie live, im Batch zum halben Preis, nur Posts ab Juli 2026 (Wissensstand der Modelle: Juni 2026), Kostenschätzung vor dem Start, harte Grenze 8 €. Auswertung mit Trefferquote und 95-%-Bereich, Vergleich mit S&P 500, Kauf-Strategie mit Gebühren, Haiku allein gegen Sonnet. 33 Tests grün.
 3. Geschätzte Backtest-Kosten Juli bis November: etwa 3,5 bis 5 € (rund 3.800 Posts).
 
+## Nachtsitzung 08.12. (23 Uhr)
+
+1. **Automatisches Hochladen eingerichtet:** Cloudflare Workers Builds ist mit GitHub verbunden (nur Repo trumps-glaskugel, Branch `main`, Pfad `/cloud`, vor dem Hochladen `npm test`, Vorschauversionen aus). Jeder Push auf `main` geht nach bestandenen Tests live. Der erste automatische Build startet mit dem nächsten Push.
+2. **Backtest auf dem PC:** `npm install` ok, 33 Tests grün. 4.075 Truth-Social-Posts vom 01.07. bis 01.12. geladen (trumpstruth.org hat zwischendurch mit HTTP 429 gebremst, Rest mit Pausen nachgeladen; Woche 28.10.–03.11. war bei 499 abgeschnitten und wurde tageweise nachgeladen, 664 Posts).
+3. **Kostenschätzung:** Haiku 1,43 € (sicher), Sonnet etwa 4,90 € (geschätzt 10 % der Posts), zusammen 6,32 €. Das liegt über den angepeilten 5 €, deshalb wurde noch nichts Kostenpflichtiges gestartet. Vorschlag an Paul: erst Haiku, dann mit der echten Zahl über Sonnet entscheiden.
+
 ## Wo was liegt
 
 - GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
 - PC: `C:\Users\padij\Desktop\Trumps Glaskugel` (kein Git), Schlüssel nur in `.env`
 - Node 22 aus dem Pinokio-Ordner, Wrangler ist angemeldet
-- Hochladen: im Ordner `cloud` → `npm test`, dann `npx wrangler deploy`
+- Hochladen: automatisch per Push auf `main` (Cloudflare Workers Builds). Notfalls vom PC: im Ordner `cloud` → `npm test`, dann `npx wrangler deploy`
 
 ## Nächste Schritte (wenn der PC an ist)
 
-1. Neuesten Stand von GitHub auf den PC kopieren, `npm install`, `npm test`, `npx wrangler deploy` (Bild-Korrektur live)
-2. Backtest: `npm run backtest -- laden --von 2026-07-01 --bis 2026-12-01`, dann `haiku` (Schätzung), `haiku --ja`, `sonnet --ja`, `kurse`, `auswertung`
+1. Bild-Korrektur live bringen (sobald Paul "Deploy ok" schreibt): per Push auf `main` oder vom PC
+2. Backtest (Posts sind geladen): `haiku --ja` (ca. 1,43 €), dann `sonnet` (echte Schätzung) → Paul fragen → `sonnet --ja`, `kurse`, `auswertung`. Abgebrochen? `npm run backtest -- weiter`
 3. Ergebnis ehrlich bewerten und mit Paul besprechen; danach Dashboard
 
 ## Offene Punkte
 
-- Automatisches Hochladen über GitHub (Cloudflare Workers Builds), damit der PC dafür nicht mehr an sein muss. Braucht einmal Pauls Klick zum Verbinden von GitHub in Cloudflare.
+- Ersten automatischen Build beobachten (Bereitstellungen im Cloudflare-Dashboard).
 - Federal Register: neuester Eintrag 02.12., Weißes Haus 05.12. Beobachten, ob neue Erlasse ankommen.
 - Dashboard: Schutz überlegen (die workers.dev-Adresse ist öffentlich, dort nur Zahlen zeigen oder Zugang schützen).
 - Alte Python-Version: nur noch für Notfälle, nicht gleichzeitig dauerhaft laufen lassen.
 
 ## Fragen an Paul
 
-1. Kannst du morgen den PC für etwa 2 Stunden anlassen? Dann lade ich die Korrektur hoch und lasse den Backtest laufen.
-2. Soll ich das automatische Hochladen über GitHub einrichten? Du müsstest dafür einmal in Cloudflare GitHub verbinden.
-3. Backtest-Zeitraum Juli bis November 2026 (etwa 3,5 bis 5 €) ok?
-4. Tagesbilanz um 22 Uhr so lassen?
-5. Mindest-Score 60 so lassen, oder weniger, dafür sicherere Signale (70)?
+1. Deploy ok? (Bild-Korrektur hochladen)
+2. Backtest: erst Haiku für ca. 1,43 €, dann Sonnet mit echter Schätzung entscheiden? Oder nur August bis November?
+
+Beantwortet am 08.12.: PC 2 Stunden an (ja), automatisches Hochladen (ja, eingerichtet), Zeitraum Juli bis November (ja, aber teurer als geschätzt), Tagesbilanz 22 Uhr bleibt, Mindest-Score 60 bleibt bis zum Backtest-Ergebnis.

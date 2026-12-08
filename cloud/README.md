@@ -20,11 +20,18 @@ genau nach (etwa 2 Cent). Signale kommen nur aus der Sonnet-Analyse.
 
 Nach höchstens 2 Minuten kommt auf Telegram: „Glaskugel läuft jetzt in der Cloud“.
 
+## Automatisch hochladen (eingerichtet am 08.12.2026)
+
+Cloudflare Workers Builds ist mit dem GitHub-Repo verbunden: Branch `main`, Stammverzeichnis `/cloud`,
+Build-Befehl `npm test`, Deploy-Befehl `npx wrangler deploy`, Vorschauversionen aus.
+Jeder Push auf `main` lädt den neuen Stand hoch, aber nur wenn alle Tests bestehen. Der PC muss dafür nicht an sein.
+Ablauf und Fehler: Cloudflare-Dashboard → Workers & Pages → glaskugel → Bereitstellungen.
+
 ## Im Alltag
 
 - **Statusseite:** die Adresse, die `wrangler deploy` anzeigt (`https://glaskugel.<name>.workers.dev`). Zeigt nur Zahlen: letzter Lauf, Kosten heute, Signale.
-- **Tagesbilanz:** jeden Abend um 22 Uhr auf Telegram (abschalten: `TAGESBILANZ = "nein"` in `wrangler.toml`, dann neu `npx wrangler deploy`).
-- **Einstellungen** (Mindest-Score, Tageslimit, Modelle …) stehen unter `[vars]` in `wrangler.toml`. Nach einer Änderung `npx wrangler deploy`.
+- **Tagesbilanz:** jeden Abend um 22 Uhr auf Telegram (abschalten: `TAGESBILANZ = "nein"` in `wrangler.toml`, dann auf `main` pushen).
+- **Einstellungen** (Mindest-Score, Tageslimit, Modelle …) stehen unter `[vars]` in `wrangler.toml`. Nach einer Änderung auf `main` pushen (lädt automatisch hoch).
 - **Logs:** Cloudflare-Dashboard → Workers → glaskugel → Logs.
 
 **Wichtig:** Die PC-Version (`start.bat`) nicht gleichzeitig im Dauerbetrieb laufen lassen, sonst kommen Signale doppelt.
