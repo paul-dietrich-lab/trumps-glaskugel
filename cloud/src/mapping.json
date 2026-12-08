@@ -1,0 +1,143 @@
+{
+ "zoelle_china": {
+  "beschreibung": "Zoelle oder Handelsstreit mit China",
+  "instrumente": [
+   "FXI",
+   "BABA",
+   "AAPL",
+   "NKE",
+   "TSLA",
+   "^GSPC",
+   "CNY=X"
+  ]
+ },
+ "zoelle_eu": {
+  "beschreibung": "Zoelle gegen die EU / Deutschland",
+  "instrumente": [
+   "VOW3.DE",
+   "BMW.DE",
+   "MBG.DE",
+   "SAP.DE",
+   "^GDAXI",
+   "EURUSD=X"
+  ]
+ },
+ "zoelle_allgemein": {
+  "beschreibung": "Zoelle allgemein, Handelsabkommen",
+  "instrumente": [
+   "^GSPC",
+   "^NDX",
+   "EXS1.DE",
+   "EURUSD=X",
+   "GC=F"
+  ]
+ },
+ "autos": {
+  "beschreibung": "Autoindustrie, Autozoelle",
+  "instrumente": [
+   "GM",
+   "F",
+   "TSLA",
+   "STLA",
+   "VOW3.DE",
+   "BMW.DE",
+   "MBG.DE",
+   "TM"
+  ]
+ },
+ "chips": {
+  "beschreibung": "Halbleiter, Exportkontrollen, Chip-Zoelle",
+  "instrumente": [
+   "NVDA",
+   "AMD",
+   "INTC",
+   "TSM",
+   "ASML",
+   "IFX.DE",
+   "MU"
+  ]
+ },
+ "energie_oel": {
+  "beschreibung": "Oel, Gas, Fracking, OPEC, Iran/Venezuela-Sanktionen",
+  "instrumente": [
+   "CL=F",
+   "BZ=F",
+   "NG=F",
+   "XOM",
+   "CVX",
+   "OXY",
+   "SHEL"
+  ]
+ },
+ "pharma": {
+  "beschreibung": "Medikamentenpreise, Pharma-Zoelle",
+  "instrumente": [
+   "PFE",
+   "LLY",
+   "MRK",
+   "NVO",
+   "BAYN.DE",
+   "JNJ",
+   "ABBV"
+  ]
+ },
+ "ruestung": {
+  "beschreibung": "Verteidigung, NATO, Kriege, Waffenlieferungen",
+  "instrumente": [
+   "LMT",
+   "RTX",
+   "NOC",
+   "GD",
+   "RHM.DE",
+   "HAG.DE",
+   "R3NK.DE"
+  ]
+ },
+ "krypto": {
+  "beschreibung": "Bitcoin, Krypto-Regulierung, Strategische Reserve",
+  "instrumente": [
+   "BTC-USD",
+   "ETH-USD",
+   "COIN",
+   "MSTR",
+   "SOL-USD"
+  ]
+ },
+ "zinsen_fed": {
+  "beschreibung": "Fed, Zinsen, Powell, Dollar",
+  "instrumente": [
+   "^TNX",
+   "^GSPC",
+   "GC=F",
+   "EURUSD=X",
+   "DX-Y.NYB"
+  ]
+ },
+ "gold_rohstoffe": {
+  "beschreibung": "Gold, Kupfer, Stahl, Aluminium, seltene Erden",
+  "instrumente": [
+   "GC=F",
+   "SI=F",
+   "HG=F",
+   "X",
+   "AA",
+   "MP"
+  ]
+ },
+ "tech_plattformen": {
+  "beschreibung": "Big Tech, Kartellverfahren, Social Media",
+  "instrumente": [
+   "AAPL",
+   "MSFT",
+   "GOOGL",
+   "META",
+   "AMZN"
+  ]
+ },
+ "trump_firmen": {
+  "beschreibung": "Trump-nahe Firmen",
+  "instrumente": [
+   "DJT"
+  ]
+ }
+}

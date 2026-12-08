@@ -1,0 +1,179 @@
+// Ende-zu-Ende mit erfundenen Posts, Schein-Claude, Schein-Kursen und echter SQL-Datenbank (kein Netz, keine Kosten).
+import { describe, expect, it } from "vitest";
+import type { Analyse, Usage } from "../src/claude";
+import type { Quote } from "../src/market";
+import { Lauf, type Cfg, type Deps } from "../src/pipeline";
+import { parseTruthFeed, type Item } from "../src/sources";
+import { makeD1, readFixture } from "./d1shim";
+
+const INS = (o: object) => ({ typ: "aktie", horizont: "1_tag", in_de_handelbar: true, handelbare_alternative: "", ...o });
+const ANALYSEN: Record<string, Analyse> = {
+  "1001": { themen: ["Zoelle", "Chips"], art: "drohung", neu: true, hauptrisiko: "Drohungen werden oft zurueckgenommen.", begruendung: "Test.",
+    instrumente: [INS({ name: "NVIDIA", yahoo_symbol: "NVDA", richtung: "faellt", konfidenz: 0.8 }) as any] },
+  "1002": { themen: ["Zoelle", "Chips"], art: "umgesetzte_massnahme", neu: true, hauptrisiko: "Schon eingepreist.", begruendung: "Test.",
+    instrumente: [INS({ name: "Halbleiter-ETF", yahoo_symbol: "SMH", typ: "etf", richtung: "steigt", konfidenz: 0.75,
+      in_de_handelbar: false, handelbare_alternative: "VanEck Semiconductor UCITS ETF (VVSM.DE)" }) as any] },
+  "1003": { themen: ["Firma Y"], art: "meinung", neu: true, hauptrisiko: "Lob allein bewegt selten.", begruendung: "Test.",
+    instrumente: [INS({ name: "Firma Y", yahoo_symbol: "YYY", richtung: "steigt", horizont: "stunden", konfidenz: 0.6 }) as any] },
+};
+
+const CFG: Cfg = { tageslimitEur: 0.15, usdZuEur: 0.86, minScore: 60, minKonfidenz: 0.5, schwelleProzent: 2, stopProzent: 4,
+  zielFaktor: 2, maxProLauf: 3, nachbewertungStunden: [1, 24, 120], tagesbilanz: true };
+
+function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilterFehler?: boolean } = {}) {
+  const sent: string[] = [];
+  const calls: string[] = [];
+  let clock = new Date("2026-12-07T22:02:00Z");
+  const usage = (model: string): Usage => ({ model, input: 1000, output: 200, cache_read: 0, cache_write: 0 });
+  // Posts kommen 10 bis 40 Minuten vor dem Lauf, damit sie als frisch gelten
+  const frisch = async () => parseTruthFeed(readFixture("truth_feed.xml"))
+    .map((it, k, all) => ({ ...it, publishedAt: new Date(clock.getTime() - (all.length - k) * 10 * 60_000).toISOString() }));
+  let feed: () => Promise<Item[]> = async () => [];
+  const deps: Deps = {
+    db: makeD1(),
+    claude: {
+      async vorfilter(item) {
+        calls.push(`vorfilter ${item.externalId}`);
+        if (opts.vorfilterFehler) throw new Error("API ueberlastet");
+        return { result: { marktrelevant: !item.text.includes("Football"), grund: "test" }, usage: usage("claude-haiku-5-5") };
+      },
+      async analyse(item, context) {
+        calls.push(`analyse ${item.externalId} ctx=${context.split("\n").length}`);
+        return { result: ANALYSEN[item.externalId], usage: usage("claude-sonnet-5-5") };
+      },
+    },
+    quotes: {
+      async quote(symbol): Promise<Quote> {
+        const now = symbol === "NVDA" ? 99 : 100.5;
+        return { symbol, priceAtPost: 100, priceNow: now, movePct: now - 100 };
+      },
+      async priceNow() { return 101; },
+    },
+    telegram: { async send(t) { sent.push(t); return true; } },
+    sources: { truthsocial: () => feed(), whitehouse: async () => [], federal_register: async () => [] },
+    cfg: { ...CFG, ...opts.cfg },
+    clock: () => clock,
+  };
+  const lauf = async (iso?: string) => {
+    if (iso) clock = new Date(iso);
+    return new Lauf(deps, clock).run();
+  };
+  const status = async () => Object.fromEntries((await deps.db.prepare("SELECT external_id, status FROM items").all<any>())
+    .results.map((r) => [r.external_id, r.status]));
+  return { deps, sent, calls, lauf, status, useFeed: (f?: () => Promise<Item[]>) => (feed = f ?? frisch) };
+}
+
+describe("Cloud-Ablauf", () => {
+  it("erster Lauf speichert nur und meldet sich", async () => {
+    const t = setup();
+    t.useFeed();
+    await t.lauf();
+    expect(Object.values(await t.status())).toEqual(["uebersprungen", "uebersprungen", "uebersprungen", "uebersprungen"]);
+    expect(t.sent.length).toBe(1);
+    expect(t.sent[0]).toContain("läuft jetzt in der Cloud");
+    expect(t.calls).toEqual([]);
+  });
+
+  it("analysiert neue Posts und schickt Signale", async () => {
+    const t = setup();
+    await t.lauf(); // Start ohne Posts
+    t.useFeed();
+    const log = await t.lauf("2026-12-07T22:04:00Z");
+    expect(log).toContain("4 neue Eintraege");
+    await t.lauf("2026-12-07T22:06:00Z"); // vierter Post im naechsten Lauf (max. 3 pro Lauf)
+    expect(await t.status()).toEqual({ "1001": "analysiert", "1002": "analysiert", "1003": "analysiert", "1004": "irrelevant" });
+    expect(t.calls.filter((c) => c.startsWith("analyse")).length).toBe(3);
+    const signale = t.sent.slice(1);
+    expect(signale.length).toBe(2);
+    expect(signale[0]).toContain("NVDA");
+    expect(signale[0]).toContain("Hauptrisiko");
+    expect(signale[1]).toContain("VVSM.DE");
+    const kosten = await t.deps.db.prepare("SELECT SUM(cost_eur) AS s, COUNT(*) AS n FROM api_costs").first<any>();
+    expect(kosten.n).toBe(7); // 4x Vorfilter + 3x Analyse
+    expect(kosten.s).toBeGreaterThan(0);
+    const gesendet = await t.deps.db.prepare("SELECT symbol FROM signals WHERE gesendet=1 ORDER BY id").all<any>();
+    expect(gesendet.results.map((r) => r.symbol)).toEqual(["NVDA", "SMH"]);
+
+    // Doppelte Posts im naechsten Abruf werden nicht erneut analysiert
+    await t.lauf("2026-12-07T22:08:00Z");
+    expect(t.calls.filter((c) => c.startsWith("vorfilter")).length).toBe(4);
+
+    // Nachbewertung 1 Std. spaeter (Minute 6 bzw. 36)
+    const nb = await t.lauf("2026-12-07T23:06:00Z");
+    expect(nb).toContain("3 Nachbewertungen");
+    const checks = await t.deps.db.prepare("SELECT s.symbol, c.treffer FROM signal_checks c JOIN signals s ON s.id=c.signal_id ORDER BY s.id")
+      .all<any>();
+    expect(checks.results).toEqual([{ symbol: "NVDA", treffer: 0 }, { symbol: "SMH", treffer: 1 }, { symbol: "YYY", treffer: 1 }]);
+    await t.lauf("2026-12-07T23:36:00Z");
+    expect((await t.deps.db.prepare("SELECT COUNT(*) AS n FROM signal_checks").first<number>("n"))).toBe(3);
+  });
+
+  it("alte Posts bekommen kein Signal", async () => {
+    const t = setup();
+    await t.lauf();
+    t.useFeed(async () => parseTruthFeed(readFixture("truth_feed.xml"))); // Originalzeiten: 14:00 ist ueber 6 Std. alt
+    await t.lauf("2026-12-07T22:04:00Z");
+    expect((await t.status())["1001"]).toBe("alt");
+  });
+
+  it("stoppt am Tageslimit und meldet das einmal", async () => {
+    const t = setup({ cfg: { tageslimitEur: 0 } });
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    expect(Object.values(await t.status()).filter((s) => s === "limit").length).toBe(3);
+    expect(t.calls).toEqual([]);
+    expect(t.sent.filter((s) => s.includes("Tageslimit")).length).toBe(1);
+  });
+
+  it("versucht es bei API-Fehlern spaeter erneut, hoechstens 3-mal", async () => {
+    const t = setup({ cfg: { maxProLauf: 1 }, vorfilterFehler: true });
+    await t.lauf();
+    t.useFeed(async () => (await parseTruthFeed(readFixture("truth_feed.xml"))).slice(1, 2)
+      .map((i) => ({ ...i, publishedAt: "2026-12-07T22:00:00.000Z" })));
+    await t.lauf("2026-12-07T22:04:00Z");
+    expect((await t.status())["1002"]).toBe("neu");
+    await t.lauf("2026-12-07T22:06:00Z");
+    await t.lauf("2026-12-07T22:08:00Z");
+    expect((await t.status())["1002"]).toBe("fehler");
+  });
+
+  it("gibt haengengebliebene Eintraege wieder frei", async () => {
+    const t = setup();
+    await t.lauf();
+    await t.deps.db.prepare("INSERT INTO items(source,external_id,kind,published_at,fetched_at,text,url,status,claimed_at,tries)"
+      + " VALUES('truthsocial','x','post','2026-12-07T22:00:00.000Z','2026-12-07T22:00:00.000Z','Football','u','in_arbeit','2026-12-07T22:00:00.000Z',1)").run();
+    await t.lauf("2026-12-07T22:30:00Z");
+    expect((await t.status())["x"]).toBe("irrelevant");
+  });
+
+  it("startet erst, wenn Truth Social erreichbar ist", async () => {
+    const t = setup();
+    t.useFeed(async () => { throw new Error("HTTP 503"); });
+    await t.lauf();
+    expect(t.sent).toEqual([]);
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    expect(Object.values(await t.status())).toEqual(["uebersprungen", "uebersprungen", "uebersprungen", "uebersprungen"]);
+    expect(t.sent.length).toBe(1);
+  });
+
+  it("warnt einmal, wenn eine Quelle lange ausfaellt", async () => {
+    const t = setup();
+    await t.lauf();
+    t.useFeed(async () => { throw new Error("HTTP 503"); });
+    await t.lauf("2026-12-08T01:04:00Z"); // letzter Erfolg 22:02 -> ueber 3 Std.
+    await t.lauf("2026-12-08T01:06:00Z");
+    expect(t.sent.filter((s) => s.includes("nicht erreichbar")).length).toBe(1);
+  });
+
+  it("schickt um 22 Uhr eine Tagesbilanz", async () => {
+    const t = setup();
+    await t.lauf("2026-12-08T20:58:00Z");
+    await t.lauf("2026-12-08T21:00:00Z"); // 22:00 Berlin
+    await t.lauf("2026-12-08T21:02:00Z");
+    const b = t.sent.filter((s) => s.includes("Tagesbilanz"));
+    expect(b.length).toBe(1);
+    expect(b[0]).toContain("08.12.");
+  });
+});

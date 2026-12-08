@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import { Claude, validateAnalyse } from "../src/claude";
+import { kostenEur } from "../src/costs";
+import { parseChart } from "../src/market";
+import { quellenFuerMinute } from "../src/pipeline";
+import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
+import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
+import { deNum, dePct, formatSignal } from "../src/telegram";
+import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus } from "../src/time";
+import { readFixture } from "./d1shim";
+
+describe("Quellen", () => {
+  it("liest den Truth-Social-Feed", () => {
+    const items = parseTruthFeed(readFixture("truth_feed.xml"));
+    expect(items.map((i) => i.externalId)).toEqual(["1001", "1002", "1003", "1004"]); // 1005 geloescht
+    expect(items[0].url).toBe("https://truthsocial.com/@realDonaldTrump/1001");
+    expect(items[0].publishedAt).toBe("2026-12-07T14:00:00.000Z");
+    expect(items[2].imageUrls.length).toBe(1);
+    expect(items[3].kind).toBe("repost");
+    expect(items.every((i) => i.text.length > 0 && !i.text.includes("<p>"))).toBe(true);
+  });
+
+  it("liest Weisses Haus und Federal Register", () => {
+    const wh = parseWhiteHouseFeed(readFixture("whitehouse_feed.xml"));
+    expect(wh.length).toBe(1);
+    expect(wh[0].kind).toBe("presidential_action");
+    const fr = parseFederalRegister(JSON.parse(readFixture("federal_register.json")));
+    expect(fr[0].externalId).toBe("2026-99999");
+    expect(fr[0].text).toContain("EO 14999");
+    expect(fr[0].publishedAt).toBe("2026-12-01T00:00:00.000Z");
+  });
+
+  it("entfernt HTML und Entities", () => {
+    expect(stripHtml("<p>A &amp; B</p><p>&#8220;C&#8221;</p>")).toBe("A & B\n“C”");
+  });
+});
+
+describe("Zeit und Handelszeiten", () => {
+  it("kennt die Sommerzeit", () => {
+    expect(berlinOffset(new Date("2026-03-29T00:59:00Z"))).toBe(1);
+    expect(berlinOffset(new Date("2026-03-29T01:00:00Z"))).toBe(2);
+    expect(berlinOffset(new Date("2026-10-25T00:59:00Z"))).toBe(2);
+    expect(berlinOffset(new Date("2026-10-25T01:00:00Z"))).toBe(1);
+    expect(newYorkOffset(new Date("2026-03-08T06:59:00Z"))).toBe(-5);
+    expect(newYorkOffset(new Date("2026-03-08T07:00:00Z"))).toBe(-4);
+    expect(newYorkOffset(new Date("2026-11-01T05:59:00Z"))).toBe(-4);
+    expect(newYorkOffset(new Date("2026-11-01T06:00:00Z"))).toBe(-5);
+  });
+
+  it("zeigt Boersenstatus", () => {
+    expect(usStatus(new Date("2026-12-08T15:00:00Z"))).toBe("US-Börse: offen");
+    expect(usStatus(new Date("2026-12-08T12:00:00Z"))).toBe("US-Börse: vorbörslich");
+    expect(usStatus(new Date("2026-12-12T15:00:00Z"))).toBe("US-Börse: Wochenende");
+    expect(deStatus(new Date("2026-12-08T21:30:00Z"))).toBe("LS Exchange: offen (breitere Spreads)");
+    expect(deStatus(new Date("2026-12-08T10:00:00Z"))).toBe("Tradegate/LS: offen");
+    expect(berlin(new Date("2026-12-08T07:39:00Z")).hhmm).toBe("08:39");
+  });
+
+  it("verteilt die Quellen auf die Minuten", () => {
+    expect(quellenFuerMinute(2)).toEqual(["truthsocial"]);
+    expect(quellenFuerMinute(30)).toEqual(["truthsocial", "whitehouse"]);
+    expect(quellenFuerMinute(14)).toEqual(["truthsocial", "federal_register"]);
+  });
+});
+
+describe("Score", () => {
+  it("rechnet wie die PC-Version", () => {
+    expect(score(0.8, "drohung", true, false, null)).toBe(60);
+    expect(score(0.75, "umgesetzte_massnahme", true, false, null)).toBe(75);
+    expect(score(0.6, "meinung", true, false, null)).toBe(30);
+    expect(score(0.8, "drohung", false, true, null)).toBe(15);
+    expect(score(1, "umgesetzte_massnahme", true, false, 0.7)).toBe(100);
+    expect(eingepreist("steigt", 2.5, 2)).toBe(true);
+    expect(eingepreist("faellt", 2.5, 2)).toBe(false);
+    expect(eingepreist("faellt", null, 2)).toBe(false);
+    const v = vorschlag(100, "steigt", 4, 2);
+    expect([v.stop, v.ziel].map((x) => Math.round(x * 100) / 100)).toEqual([96, 108]);
+    expect(renditeInRichtung(100, 98, "faellt")).toBeCloseTo(2);
+  });
+
+  it("rechnet Kosten in Euro", () => {
+    const u = { model: "claude-sonnet-5-5-20261101", input: 1000, output: 200, cache_read: 0, cache_write: 0 };
+    expect(kostenEur(u, 0.86)).toBeCloseTo(0.00344, 6);
+    expect(kostenEur({ ...u, model: "unbekannt" }, 1)).toBeCloseTo(0.01, 6); // vorsichtig teuer
+  });
+});
+
+describe("Kurse", () => {
+  it("nimmt den letzten fertigen Kurs vor dem Post", () => {
+    const data = { chart: { result: [{ meta: { regularMarketPrice: 9 }, timestamp: [1000, 1300, 1600, 1900],
+      indicators: { quote: [{ close: [10, 11, null, 13] }] } }] } };
+    expect(parseChart(data, 1650, 300)).toEqual({ ref: 11, now: 13 });
+    expect(parseChart(data, 500, 300)).toEqual({ ref: 10, now: 13 });
+    expect(parseChart(null, 500, 300)).toEqual({ ref: null, now: null });
+  });
+});
+
+describe("Telegram-Text", () => {
+  it("formatiert deutsche Zahlen", () => {
+    expect(deNum(1234.5)).toBe("1.234,50");
+    expect(deNum(-0.5, 1)).toBe("-0,5");
+    expect(deNum(60, 0)).toBe("60");
+    expect(dePct(-1.04)).toBe("−1,0 %");
+  });
+
+  it("baut die Signal-Nachricht und maskiert HTML", () => {
+    const item = { source: "truthsocial" as const, externalId: "1", publishedAt: "2026-12-07T18:30:00.000Z",
+      text: "Tariffs <big> & bold", url: "https://x.test/1", kind: "post" as const, imageUrls: [] };
+    const a = { themen: ["Zölle"], art: "drohung" as const, neu: true, instrumente: [], hauptrisiko: "TACO", begruendung: "Weil." };
+    const text = formatSignal(item, a, [{ symbol: "NVDA", name: "NVIDIA", richtung: "faellt", horizont: "1_tag", konfidenz: 0.8,
+      score: 60, preis: 99, move: -1, eingepreist: false, in_de_handelbar: true, alternative: "", vorschlag: null }], "X");
+    expect(text).toContain("07.12. 19:30 Uhr");
+    expect(text).toContain("Tariffs &lt;big&gt; &amp; bold");
+    expect(text).toContain("Score 60/100");
+    expect(text).toContain("Hauptrisiko");
+  });
+});
+
+describe("Claude-Aufrufe", () => {
+  it("prueft und begrenzt die Analyse", () => {
+    const ins = { name: "A", yahoo_symbol: " A ", typ: "aktie", richtung: "steigt", horizont: "1_tag", konfidenz: 3,
+      in_de_handelbar: true, handelbare_alternative: "" };
+    const a = validateAnalyse({ themen: ["x"], art: "drohung", neu: true, instrumente: Array(8).fill(ins), hauptrisiko: "", begruendung: "" });
+    expect(a.instrumente.length).toBe(6);
+    expect(a.instrumente[0]).toMatchObject({ yahoo_symbol: "A", konfidenz: 1 });
+    expect(() => validateAnalyse({ art: "quatsch", instrumente: [] })).toThrow();
+  });
+
+  it("schickt die richtigen Parameter", async () => {
+    const calls: any[] = [];
+    const answer = (obj: unknown, model: string) => ({ content: [{ type: "text", text: JSON.stringify(obj) }], stop_reason: "end_turn",
+      model, usage: { input_tokens: 10, output_tokens: 5 } });
+    const client: any = {
+      messages: { create: async (p: any) => (calls.push(p), answer({ marktrelevant: true, grund: "g" }, p.model)) },
+      beta: { messages: { create: async (p: any) => (calls.push(p), answer({ themen: [], art: "meinung", neu: true, instrumente: [],
+        hauptrisiko: "", begruendung: "" }, p.model)) } },
+    };
+    const c = new Claude(client, "claude-haiku-5-5", "claude-sonnet-5-5", "medium");
+    const item = { source: "truthsocial" as const, externalId: "1", publishedAt: "2026-12-07T18:30:00.000Z", text: "t",
+      url: "u", kind: "post" as const, imageUrls: ["https://img.test/a.jpg", "b", "c"] };
+    expect((await c.vorfilter(item)).result.marktrelevant).toBe(true);
+    const r = await c.analyse(item, "kontext");
+    expect(r.usage).toMatchObject({ model: "claude-sonnet-5-5", input: 10, output: 5 });
+    expect(calls[0]).toMatchObject({ model: "claude-haiku-5-5", thinking: { type: "disabled" } });
+    expect(calls[0].output_config.format.type).toBe("json_schema");
+    expect(calls[1]).toMatchObject({ fallbacks: "default", betas: ["server-side-fallback-2026-07-01"] });
+    expect(calls[1].output_config.effort).toBe("medium");
+    expect(calls[1].system[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(calls[1].messages[0].content.filter((b: any) => b.type === "image").length).toBe(2);
+  });
+});

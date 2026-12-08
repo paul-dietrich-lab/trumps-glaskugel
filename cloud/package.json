@@ -1,0 +1,21 @@
+{
+  "name": "glaskugel-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "secrets": "node tools/secrets-hochladen.mjs",
+    "schema": "wrangler d1 execute glaskugel --remote --file schema.sql"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}

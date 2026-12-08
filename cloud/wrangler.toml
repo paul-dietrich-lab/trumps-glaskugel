@@ -1,0 +1,31 @@
+# Cloudflare Worker: Trumps Glaskugel im Dauerbetrieb (kostenloser Plan)
+name = "glaskugel"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[triggers]
+crons = ["*/2 * * * *"]   # alle 2 Minuten
+
+[[d1_databases]]
+binding = "DB"
+database_name = "glaskugel"
+database_id = "WIRD_BEIM_EINRICHTEN_EINGETRAGEN"
+
+[vars]
+VORFILTER_MODELL = "claude-haiku-5-5"
+ANALYSE_MODELL = "claude-sonnet-5-5"
+ANALYSE_EFFORT = "medium"
+TAGESLIMIT_EUR = "0.15"
+USD_ZU_EUR = "0.86"
+MIN_SCORE = "60"
+MIN_KONFIDENZ = "0.5"
+EINGEPREIST_SCHWELLE_PROZENT = "2.0"
+STOP_LOSS_PROZENT = "4.0"
+ZIEL_FAKTOR = "2.0"
+MAX_EINTRAEGE_PRO_LAUF = "3"
+NACHBEWERTUNG_STUNDEN = "1,24,120"
+TAGESBILANZ = "ja"
+
+[observability]
+enabled = true

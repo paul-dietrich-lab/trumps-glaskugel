@@ -18,6 +18,12 @@ Ob es überhaupt einen Vorteil gibt, soll erst der Backtest (Phase 2) und das Pa
 | Nachbewertung | Jedes Signal wird nach 1 Std., 1 Tag und 5 Tagen automatisch geprüft (Grundlage für die Trefferquote). |
 | Kostenbremse | Höchstens `tageslimit_eur` (Standard 0,15 €) pro Tag für Claude. Danach wird nur noch gesammelt. |
 
+## Dauerbetrieb ohne PC (Cloud)
+
+Damit Signale auch kommen, wenn der PC aus ist, läuft der Alarm-Teil zusätzlich als kostenloser
+Cloudflare Worker. Einrichtung und Bedienung: [cloud/README.md](cloud/README.md).
+Läuft die Cloud-Version, die PC-Version nicht gleichzeitig dauerhaft starten (sonst doppelte Signale).
+
 ## Einrichtung (einmalig, Windows)
 
 1. **Python 3.13** installieren (falls noch nicht da): in PowerShell
