@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Erfundene Beispiel-Posts fuer Tests (keine echten Zitate) -->
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:truth="https://trumpstruth.org/ns/truth" xmlns:archive="https://trumpstruth.org/ns/archive"
+     xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+<title>Test Feed</title><link>https://www.trumpstruth.org</link><description>Test</description>
+<item>
+  <title><![CDATA[Beispiel Zolldrohung]]></title>
+  <link>https://www.trumpstruth.org/statuses/1001</link>
+  <description><![CDATA[<p>BEISPIEL: Wenn Land X bis Freitag kein Abkommen unterschreibt, kommen 50% Zoelle auf alle Chips!</p>]]></description>
+  <dc:creator>Donald J. Trump</dc:creator>
+  <guid>https://www.trumpstruth.org/statuses/1001</guid>
+  <pubDate>Mon, 07 Dec 2026 14:00:00 +0000</pubDate>
+  <truth:originalUrl>https://truthsocial.com/@realDonaldTrump/1001</truth:originalUrl>
+  <truth:originalId>1001</truth:originalId>
+  <archive:postType>original</archive:postType>
+  <archive:removed>false</archive:removed>
+</item>
+<item>
+  <title><![CDATA[Beispiel Zollruecknahme]]></title>
+  <link>https://www.trumpstruth.org/statuses/1002</link>
+  <description><![CDATA[<p>BEISPIEL: Grossartiges Gespraech! Die Chip-Zoelle werden fuer 90 Tage ausgesetzt.</p>]]></description>
+  <guid>https://www.trumpstruth.org/statuses/1002</guid>
+  <pubDate>Mon, 07 Dec 2026 18:30:00 +0000</pubDate>
+  <truth:originalUrl>https://truthsocial.com/@realDonaldTrump/1002</truth:originalUrl>
+  <truth:originalId>1002</truth:originalId>
+  <archive:postType>original</archive:postType>
+  <archive:removed>false</archive:removed>
+</item>
+<item>
+  <title><![CDATA[Image post from December 7, 2026]]></title>
+  <link>https://www.trumpstruth.org/statuses/1003</link>
+  <description><![CDATA[<p>BEISPIEL: Firma Y baut eine riesige neue Fabrik in Ohio. Grossartige Firma, kauft amerikanisch!</p><a href="https://example.org/img.jpg">View image</a>]]></description>
+  <guid>https://www.trumpstruth.org/statuses/1003</guid>
+  <pubDate>Mon, 07 Dec 2026 20:00:00 +0000</pubDate>
+  <truth:originalUrl>https://truthsocial.com/@realDonaldTrump/1003</truth:originalUrl>
+  <truth:originalId>1003</truth:originalId>
+  <archive:postType>original</archive:postType>
+  <archive:removed>false</archive:removed>
+  <media:content url="https://example.org/img.jpg" medium="image"><media:thumbnail url="https://example.org/t.jpg"/></media:content>
+</item>
+<item>
+  <title><![CDATA[RT @someone]]></title>
+  <link>https://www.trumpstruth.org/statuses/1004</link>
+  <description><![CDATA[<p>BEISPIEL: Herzlichen Glueckwunsch an die Footballmannschaft zum Sieg!</p>]]></description>
+  <guid>https://www.trumpstruth.org/statuses/1004</guid>
+  <pubDate>Mon, 07 Dec 2026 21:15:00 +0000</pubDate>
+  <truth:originalUrl>https://truthsocial.com/@realDonaldTrump/1004</truth:originalUrl>
+  <truth:originalId>1004</truth:originalId>
+  <archive:postType>repost</archive:postType>
+  <archive:removed>false</archive:removed>
+</item>
+<item>
+  <title><![CDATA[Geloeschter Post]]></title>
+  <link>https://www.trumpstruth.org/statuses/1005</link>
+  <description><![CDATA[<p>geloescht</p>]]></description>
+  <guid>https://www.trumpstruth.org/statuses/1005</guid>
+  <pubDate>Mon, 07 Dec 2026 22:00:00 +0000</pubDate>
+  <truth:originalId>1005</truth:originalId>
+  <archive:postType>original</archive:postType>
+  <archive:removed>true</archive:removed>
+</item>
+</channel>
+</rss>

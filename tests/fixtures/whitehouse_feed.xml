@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel><title>Presidential Actions</title><link>https://www.whitehouse.gov</link><description>Test</description>
+<item>
+  <title>BEISPIEL: ADJUSTING IMPORTS OF SEMICONDUCTORS</title>
+  <link>https://www.whitehouse.gov/presidential-actions/2026/12/beispiel/</link>
+  <dc:creator>The White House</dc:creator>
+  <pubDate>Sat, 05 Dec 2026 02:12:58 +0000</pubDate>
+  <category>Presidential Actions</category><category>Proclamations</category>
+  <guid isPermaLink="false">https://www.whitehouse.gov/?p=999</guid>
+  <description><![CDATA[<p>Beispieltext einer Proklamation.</p>]]></description>
+</item>
+</channel></rss>

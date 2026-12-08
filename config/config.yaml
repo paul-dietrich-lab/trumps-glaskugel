@@ -1,0 +1,51 @@
+# Einstellungen fuer Trumps Glaskugel.
+# Geheime Schluessel stehen NICHT hier, sondern in der Datei .env.
+
+zeitzone_anzeige: Europe/Berlin
+datenbank: data/glaskugel.sqlite
+log_datei: logs/glaskugel.log
+
+quellen:
+  truthsocial:
+    aktiv: true
+    feed_url: https://www.trumpstruth.org/feed
+    intervall_sekunden: 120
+  whitehouse:
+    aktiv: true
+    feed_url: https://www.whitehouse.gov/presidential-actions/feed/
+    intervall_sekunden: 900
+  federal_register:
+    aktiv: true
+    api_url: https://www.federalregister.gov/api/v1/documents.json
+    intervall_sekunden: 900
+
+# Beim allerersten Start: vorhandene Eintraege nur speichern, nicht analysieren
+# (sonst wuerden ~100 alte Posts auf einmal Geld kosten).
+alte_eintraege_beim_start_analysieren: false
+
+analyse:
+  vorfilter_modell: claude-haiku-5-5
+  analyse_modell: claude-sonnet-5-5
+  analyse_effort: medium          # low | medium | high
+  kontext_anzahl_posts: 50        # letzte Posts als Kontext fuer "neu oder Wiederholung"
+  max_bilder_pro_post: 2
+  mapping_datei: config/mapping.yaml
+
+kosten:
+  tageslimit_eur: 0.15            # danach wird bis Mitternacht nicht mehr analysiert (nur gesammelt)
+  usd_zu_eur: 0.86                # Umrechnungskurs fuer die Kostenanzeige
+  # Preise in USD pro 1 Mio. Tokens (Stand Dezember 2026)
+  preise_usd_pro_mio:
+    claude-haiku-5-5: {input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125}
+    claude-sonnet-5-5: {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}
+    claude-sonnet-5: {input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50}
+
+markt:
+  eingepreist_schwelle_prozent: 2.0   # Bewegung in erwarteter Richtung seit dem Post, ab der "schon eingepreist" gilt
+  stop_loss_prozent: 4.0
+  ziel_faktor: 2.0                    # Kursziel = Stop-Loss-Abstand x Faktor
+
+signale:
+  min_score: 60                       # erst ab diesem Score kommt eine Telegram-Nachricht
+  min_konfidenz: 0.5
+  nachbewertung_stunden: [1, 24, 120] # 1 Std, 1 Tag, 5 Tage
