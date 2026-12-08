@@ -1,6 +1,7 @@
 // Reine Rechenlogik des Backtests (ohne Netz, ohne Datenbank), damit sie getestet werden kann.
 import type { Analyse, Vorpruefung } from "../src/claude";
 import { eingepreist as istEingepreist, renditeInRichtung, score } from "../src/score";
+import { kuerze } from "../src/text";
 
 export interface Post { id: number; external_id: string; published_at: string; kind: string; text: string; url: string; image_urls: string }
 
@@ -19,7 +20,7 @@ export function wochenFenster(von: string, bis: string): [string, string][] {
 export function kontextFuer(postsAufsteigend: Post[], index: number, anzahl = 50): string {
   const vorher = postsAufsteigend.slice(Math.max(0, index - anzahl), index).reverse();
   if (!vorher.length) return "(keine)";
-  return vorher.map((p) => `- [truthsocial ${p.published_at.slice(0, 16)}] ${p.text.split(/\s+/).join(" ").slice(0, 220)}`).join("\n");
+  return vorher.map((p) => `- [truthsocial ${p.published_at.slice(0, 16)}] ${kuerze(p.text.split(/\s+/).join(" "), 220)}`).join("\n");
 }
 
 // Gemessene Kosten aus dem Live-Betrieb (08.12.2026), im Batch zum halben Preis

@@ -6,6 +6,7 @@ import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
 import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
 import { deNum, dePct, formatSignal } from "../src/telegram";
+import { kuerze, sauber } from "../src/text";
 import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus } from "../src/time";
 import { readFixture } from "./d1shim";
 
@@ -193,5 +194,26 @@ describe("Claude-Aufrufe", () => {
     expect(calls[1].output_config.effort).toBe("medium");
     expect(calls[1].system[0].cache_control).toEqual({ type: "ephemeral" });
     expect(calls[1].messages[0].content.filter((b: any) => b.type === "image").length).toBe(2);
+  });
+});
+
+describe("Text kuerzen", () => {
+  const halbe = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  it("laesst kein halbes Emoji uebrig", () => {
+    const k = kuerze("ab😀cd", 3); // 3 Einheiten waeren "ab" + halbes Emoji
+    expect(k).toBe("ab");
+    expect(halbe.test(k)).toBe(false);
+  });
+  it("behaelt ganze Emojis und kurze Texte", () => {
+    expect(kuerze("ab😀cd", 4)).toBe("ab😀");
+    expect(kuerze("kurz", 220)).toBe("kurz");
+  });
+  it("entfernt kaputte Haelften aus Quelltexten", () => {
+    expect(sauber("a\uD83Db\uDE00c")).toBe("abc");
+    expect(sauber("ok 😀")).toBe("ok 😀");
+  });
+  it("ergibt gueltiges JSON fuer die Claude-API", () => {
+    const k = kuerze("x".repeat(5999) + "😀", 6000);
+    expect(JSON.stringify(k)).not.toMatch(/\\ud83d/i);
   });
 });

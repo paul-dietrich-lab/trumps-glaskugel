@@ -1,6 +1,8 @@
 // Quellen: Truth Social (trumpstruth.org), Weisses Haus, Federal Register.
 // Bewusst ohne XML-Bibliothek: schnelle Regex-Auswertung, damit das CPU-Limit (10 ms) reicht.
 
+import { kuerze } from "./text";
+
 export interface Item {
   source: "truthsocial" | "whitehouse" | "federal_register";
   externalId: string;
@@ -83,7 +85,7 @@ export function parseWhiteHouseFeed(xml: string): Item[] {
       source: "whitehouse",
       externalId: tag(it, "guid", false) || link,
       publishedAt: new Date(tag(it, "pubDate", false)).toISOString(),
-      text: `${title}\n[${cats.join(", ")}]\n${summary}`.slice(0, 4000),
+      text: kuerze(`${title}\n[${cats.join(", ")}]\n${summary}`, 4000),
       url: link,
       kind: "presidential_action",
       imageUrls: [],
@@ -100,7 +102,7 @@ export function parseFederalRegister(data: any): Item[] {
       source: "federal_register",
       externalId: d.document_number,
       publishedAt: date ? new Date(`${date}T00:00:00Z`).toISOString() : new Date().toISOString(),
-      text: `${d.subtype || "Presidential Document"}${eo}: ${d.title ?? ""}\n${d.abstract ?? ""}`.trim().slice(0, 4000),
+      text: kuerze(`${d.subtype || "Presidential Document"}${eo}: ${d.title ?? ""}\n${d.abstract ?? ""}`.trim(), 4000),
       url: d.html_url ?? "",
       kind: "presidential_action",
       imageUrls: [],

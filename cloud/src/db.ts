@@ -1,6 +1,7 @@
 // Datenbank-Zugriffe (Cloudflare D1, SQLite-Dialekt).
 import type { Usage } from "./claude";
 import type { Item } from "./sources";
+import { kuerze } from "./text";
 
 export interface ItemRow {
   id: number; source: Item["source"]; external_id: string; kind: Item["kind"]; published_at: string;
@@ -76,7 +77,7 @@ export async function recentContext(db: D1Database, row: ItemRow, limit = 50): P
     + " ORDER BY published_at DESC LIMIT ?").bind(row.published_at, row.id, limit)
     .all<{ source: string; published_at: string; text: string }>();
   if (!rows.results.length) return "(keine)";
-  return rows.results.map((r) => `- [${r.source} ${r.published_at.slice(0, 16)}] ${r.text.split(/\s+/).join(" ").slice(0, 220)}`).join("\n");
+  return rows.results.map((r) => `- [${r.source} ${r.published_at.slice(0, 16)}] ${kuerze(r.text.split(/\s+/).join(" "), 220)}`).join("\n");
 }
 
 export async function recordCost(db: D1Database, now: Date, day: string, purpose: string, u: Usage, eur: number): Promise<void> {

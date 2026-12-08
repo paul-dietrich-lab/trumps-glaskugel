@@ -2,6 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import mapping from "./mapping.json";
 import type { Item } from "./sources";
+import { kuerze } from "./text";
 
 export type Art = "meinung" | "drohung" | "ankuendigung_mit_termin" | "umgesetzte_massnahme";
 export interface Instrument {
@@ -105,7 +106,7 @@ export function itemBlock(item: Item): string {
   const quelle = { truthsocial: "Truth-Social-Post", whitehouse: "Weisses Haus (Presidential Actions)",
     federal_register: "Federal Register (offiziell veroeffentlicht)" }[item.source];
   const art = item.kind === "repost" ? " (Repost)" : item.kind === "quote" ? " (Zitat-Post)" : "";
-  return `Quelle: ${quelle}${art}\nZeitpunkt: ${item.publishedAt.slice(0, 16)} UTC\nLink: ${item.url}\n\nText:\n${item.text.slice(0, 6000)}`;
+  return `Quelle: ${quelle}${art}\nZeitpunkt: ${item.publishedAt.slice(0, 16)} UTC\nLink: ${item.url}\n\nText:\n${kuerze(item.text, 6000)}`;
 }
 
 export function usageOf(resp: any): Usage {

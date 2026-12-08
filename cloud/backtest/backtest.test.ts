@@ -73,6 +73,14 @@ describe("Backtest-Logik", () => {
     expect(kontextFuer(posts, 0)).toBe("(keine)");
   });
 
+  it("schneidet im Kontext kein Emoji in der Mitte durch", () => {
+    const text = "x".repeat(219) + "🇺🇸 America";
+    const posts = [{ id: 1, external_id: "1", published_at: "2026-07-01T10:00:00Z", kind: "post", text, url: "", image_urls: "[]" } as Post];
+    const k = kontextFuer(posts, 1);
+    expect(k.endsWith("x")).toBe(true);
+    expect(JSON.stringify(k)).not.toMatch(/\\ud83c/i);
+  });
+
   it("bewertet Einstieg, Renditen und Stop", () => {
     const b = bewerte(chart(0.01), "2026-12-07T00:30:00Z", "steigt", "1_tag");
     expect(b.einstieg).toBeCloseTo(100); // Kerze 0 endet 01:00, nach Post + 5 Min.

@@ -3,6 +3,7 @@ import type { Analyse } from "./claude";
 import type { Item } from "./sources";
 import type { Vorschlag } from "./score";
 import { berlin } from "./time";
+import { kuerze } from "./text";
 
 const HORIZONT_TEXT: Record<string, string> = { stunden: "Stunden", "1_tag": "1 Tag", mehrere_tage: "mehrere Tage", wochen: "Wochen" };
 const ART_TEXT: Record<string, string> = { meinung: "Meinung", drohung: "Drohung",
@@ -27,7 +28,7 @@ export interface Zeile {
 export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatus: string): string {
   const t = berlin(new Date(item.publishedAt));
   let text = item.text.split(/\s+/).join(" ");
-  if (text.length > 300) text = text.slice(0, 297) + "…";
+  if (text.length > 300) text = kuerze(text, 297) + "…";
   const best = Math.max(...zeilen.map((z) => z.score));
   const out = [
     `🔮 <b>Signal</b> · Score ${deNum(best, 0)}/100`,
@@ -65,7 +66,7 @@ export class Telegram implements Sender {
       const r = await this.doFetch(`https://api.telegram.org/bot${this.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: this.chatId, text: text.slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true }),
+        body: JSON.stringify({ chat_id: this.chatId, text: kuerze(text, 4000), parse_mode: "HTML", disable_web_page_preview: true }),
         signal: AbortSignal.timeout(15000),
       });
       if (!r.ok) console.log(`Telegram-Fehler: HTTP ${r.status}`);
