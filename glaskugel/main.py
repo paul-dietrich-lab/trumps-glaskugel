@@ -14,6 +14,7 @@ from .analysis.analyzer import Analyzer
 from .analysis.costs import CostGuard, today_berlin
 from .config import load_config, load_mapping, load_secrets, resolve
 from .db import DB
+from .netsetup import prepare as prepare_network
 from .market.quotes import QuoteProvider
 from .notify.telegram import Telegram
 from .pipeline import Pipeline
@@ -33,7 +34,7 @@ def setup_logging(cfg) -> None:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.handlers[:] = [fh, sh]
-    for noisy in ("httpx", "httpcore", "yfinance", "peewee", "urllib3"):
+    for noisy in ("httpx", "httpcore", "httpx2", "httpcore2", "anthropic", "yfinance", "peewee", "urllib3", "curl_cffi"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
@@ -120,6 +121,7 @@ def main() -> None:
     a = p.parse_args()
     cfg = load_config()
     setup_logging(cfg)
+    prepare_network(resolve(cfg["datenbank"]).parent)
 
     if a.test_telegram:
         s = load_secrets()

@@ -6,3 +6,5 @@ python-dotenv>=1.0,<2
 yfinance>=1.0,<2
 pytest>=8
 tzdata>=2024.1
+truststore>=0.10
+certifi

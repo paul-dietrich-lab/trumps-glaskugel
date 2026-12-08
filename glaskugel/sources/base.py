@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from ..models import Item
+from ..netsetup import ssl_context
 
 USER_AGENT = "Glaskugel/0.1 (private research tool)"
 _TAG = re.compile(r"<[^>]+>")
@@ -36,7 +37,8 @@ class Source:
         self.interval = int(cfg.get("intervall_sekunden", 300))
 
     async def get(self, url: str, params: dict | None = None) -> httpx.Response:
-        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}, follow_redirects=True) as c:
+        async with httpx.AsyncClient(timeout=30, headers={"User-Agent": USER_AGENT}, follow_redirects=True,
+                                     verify=ssl_context()) as c:
             r = await c.get(url, params=params)
             r.raise_for_status()
             return r

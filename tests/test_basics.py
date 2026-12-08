@@ -75,3 +75,13 @@ def test_schema_matches_model():
 def test_market_status_text():
     s = market_status(datetime(2026, 12, 8, 15, 0, tzinfo=timezone.utc))  # Di 10:00 New York
     assert "US-Börse: offen" in s and "Tradegate/LS: offen" in s
+
+
+def test_netsetup_noop_outside_windows(tmp_path, monkeypatch):
+    import sys
+    from glaskugel import netsetup
+    monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    netsetup.prepare(tmp_path)
+    assert "CURL_CA_BUNDLE" not in __import__("os").environ
+    assert netsetup.ssl_context() is not None

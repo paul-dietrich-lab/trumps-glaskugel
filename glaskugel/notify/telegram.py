@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ..netsetup import ssl_context
+
 log = logging.getLogger(__name__)
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -40,7 +42,7 @@ class Telegram:
             return False
         url = f"https://api.telegram.org/bot{self.token}/sendMessage"
         try:
-            async with httpx.AsyncClient(timeout=20) as c:
+            async with httpx.AsyncClient(timeout=20, verify=ssl_context()) as c:
                 r = await c.post(url, json={"chat_id": self.chat_id, "text": text[:4000],
                                             "parse_mode": "HTML", "disable_web_page_preview": True})
             if r.status_code != 200:
