@@ -20,6 +20,7 @@ TAGESLIMIT_EUR = "0.15"
 USD_ZU_EUR = "0.86"
 MIN_SCORE = "60"
 MIN_KONFIDENZ = "0.5"
+SONNET_AB_SCORE = "40"   # Haiku-Vorpruefung: erst ab diesem moeglichen Score prueft Sonnet nach
 EINGEPREIST_SCHWELLE_PROZENT = "2.0"
 STOP_LOSS_PROZENT = "4.0"
 ZIEL_FAKTOR = "2.0"

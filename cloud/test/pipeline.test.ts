@@ -18,9 +18,9 @@ const ANALYSEN: Record<string, Analyse> = {
 };
 
 const CFG: Cfg = { tageslimitEur: 0.15, usdZuEur: 0.86, minScore: 60, minKonfidenz: 0.5, schwelleProzent: 2, stopProzent: 4,
-  zielFaktor: 2, maxProLauf: 3, nachbewertungStunden: [1, 24, 120], tagesbilanz: true };
+  zielFaktor: 2, maxProLauf: 3, nachbewertungStunden: [1, 24, 120], tagesbilanz: true, sonnetAbScore: 40 };
 
-function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilterFehler?: boolean } = {}) {
+function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilterFehler?: boolean; haikuLehntAb?: string } = {}) {
   const sent: string[] = [];
   const calls: string[] = [];
   let clock = new Date("2026-12-07T22:02:00Z");
@@ -32,10 +32,14 @@ function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilt
   const deps: Deps = {
     db: makeD1(),
     claude: {
-      async vorfilter(item) {
-        calls.push(`vorfilter ${item.externalId}`);
+      async vorpruefung(item, context) {
+        calls.push(`vorpruefung ${item.externalId} ctx=${context.split("\n").length}`);
         if (opts.vorfilterFehler) throw new Error("API ueberlastet");
-        return { result: { marktrelevant: !item.text.includes("Football"), grund: "test" }, usage: usage("claude-haiku-5-5") };
+        const u = usage("claude-haiku-5-5");
+        if (item.externalId === opts.haikuLehntAb) return { result: null, usage: u };
+        if (item.text.includes("Football")) return { result: { marktrelevant: false, grund: "Sport", themen: [], art: "meinung",
+          neu: true, instrumente: [], hauptrisiko: "", begruendung: "" }, usage: u };
+        return { result: { ...ANALYSEN[item.externalId], marktrelevant: true, grund: "test" }, usage: u };
       },
       async analyse(item, context) {
         calls.push(`analyse ${item.externalId} ctx=${context.split("\n").length}`);
@@ -81,31 +85,41 @@ describe("Cloud-Ablauf", () => {
     const log = await t.lauf("2026-12-07T22:04:00Z");
     expect(log).toContain("4 neue Eintraege");
     await t.lauf("2026-12-07T22:06:00Z"); // vierter Post im naechsten Lauf (max. 3 pro Lauf)
-    expect(await t.status()).toEqual({ "1001": "analysiert", "1002": "analysiert", "1003": "analysiert", "1004": "irrelevant" });
-    expect(t.calls.filter((c) => c.startsWith("analyse")).length).toBe(3);
+    // 1003 (Meinung, Haiku-Score 30) braucht kein Sonnet, 1004 (Football) ist irrelevant
+    expect(await t.status()).toEqual({ "1001": "analysiert", "1002": "analysiert", "1003": "kein_kandidat", "1004": "irrelevant" });
+    expect(t.calls.filter((c) => c.startsWith("analyse")).length).toBe(2);
     const signale = t.sent.slice(1);
     expect(signale.length).toBe(2);
     expect(signale[0]).toContain("NVDA");
     expect(signale[0]).toContain("Hauptrisiko");
     expect(signale[1]).toContain("VVSM.DE");
     const kosten = await t.deps.db.prepare("SELECT SUM(cost_eur) AS s, COUNT(*) AS n FROM api_costs").first<any>();
-    expect(kosten.n).toBe(7); // 4x Vorfilter + 3x Analyse
+    expect(kosten.n).toBe(6); // 4x Haiku + 2x Sonnet
     expect(kosten.s).toBeGreaterThan(0);
     const gesendet = await t.deps.db.prepare("SELECT symbol FROM signals WHERE gesendet=1 ORDER BY id").all<any>();
     expect(gesendet.results.map((r) => r.symbol)).toEqual(["NVDA", "SMH"]);
 
     // Doppelte Posts im naechsten Abruf werden nicht erneut analysiert
     await t.lauf("2026-12-07T22:08:00Z");
-    expect(t.calls.filter((c) => c.startsWith("vorfilter")).length).toBe(4);
+    expect(t.calls.filter((c) => c.startsWith("vorpruefung")).length).toBe(4);
 
     // Nachbewertung 1 Std. spaeter (Minute 6 bzw. 36)
     const nb = await t.lauf("2026-12-07T23:06:00Z");
-    expect(nb).toContain("3 Nachbewertungen");
+    expect(nb).toContain("2 Nachbewertungen");
     const checks = await t.deps.db.prepare("SELECT s.symbol, c.treffer FROM signal_checks c JOIN signals s ON s.id=c.signal_id ORDER BY s.id")
       .all<any>();
-    expect(checks.results).toEqual([{ symbol: "NVDA", treffer: 0 }, { symbol: "SMH", treffer: 1 }, { symbol: "YYY", treffer: 1 }]);
+    expect(checks.results).toEqual([{ symbol: "NVDA", treffer: 0 }, { symbol: "SMH", treffer: 1 }]);
     await t.lauf("2026-12-07T23:36:00Z");
-    expect((await t.deps.db.prepare("SELECT COUNT(*) AS n FROM signal_checks").first<number>("n"))).toBe(3);
+    expect((await t.deps.db.prepare("SELECT COUNT(*) AS n FROM signal_checks").first<number>("n"))).toBe(2);
+  });
+
+  it("lehnt Haiku ab, prueft Sonnet trotzdem", async () => {
+    const t = setup({ haikuLehntAb: "1002" });
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    expect((await t.status())["1002"]).toBe("analysiert");
+    expect(t.calls.some((c) => c.startsWith("analyse 1002"))).toBe(true);
   });
 
   it("alte Posts bekommen kein Signal", async () => {

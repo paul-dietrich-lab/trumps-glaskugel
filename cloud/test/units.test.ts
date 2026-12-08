@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Claude, validateAnalyse } from "../src/claude";
 import { kostenEur } from "../src/costs";
 import { parseChart } from "../src/market";
-import { quellenFuerMinute } from "../src/pipeline";
+import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
 import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
 import { deNum, dePct, formatSignal } from "../src/telegram";
@@ -85,6 +85,19 @@ describe("Score", () => {
   });
 });
 
+describe("Sonnet nur fuer Kandidaten", () => {
+  const v = (art: string, neu: boolean, konf: number[]) => ({ marktrelevant: true, grund: "", themen: [], art, neu,
+    hauptrisiko: "", begruendung: "", instrumente: konf.map((k) => ({ konfidenz: k })) }) as any;
+  it("entscheidet nach Haikus moeglichem Score", () => {
+    expect(istKandidat(v("drohung", true, [0.4, 0.6]), 40)).toBe(true);   // 0,75 x 0,6 = 45
+    expect(istKandidat(v("drohung", true, [0.5]), 40)).toBe(false);       // 37,5
+    expect(istKandidat(v("meinung", true, [0.6]), 40)).toBe(false);       // 30
+    expect(istKandidat(v("umgesetzte_massnahme", false, [0.8]), 40)).toBe(true); // Wiederholung: 40
+    expect(istKandidat(v("ankuendigung_mit_termin", true, []), 40)).toBe(true);  // offizielle Massnahme ohne Werte
+    expect(istKandidat(v("meinung", true, []), 40)).toBe(false);
+  });
+});
+
 describe("Kurse", () => {
   it("nimmt den letzten fertigen Kurs vor dem Post", () => {
     const data = { chart: { result: [{ meta: { regularMarketPrice: 9 }, timestamp: [1000, 1300, 1600, 1900],
@@ -131,18 +144,23 @@ describe("Claude-Aufrufe", () => {
     const answer = (obj: unknown, model: string) => ({ content: [{ type: "text", text: JSON.stringify(obj) }], stop_reason: "end_turn",
       model, usage: { input_tokens: 10, output_tokens: 5 } });
     const client: any = {
-      messages: { create: async (p: any) => (calls.push(p), answer({ marktrelevant: true, grund: "g" }, p.model)) },
+      messages: { create: async (p: any) => (calls.push(p), answer({ marktrelevant: true, grund: "g", themen: [], art: "drohung",
+        neu: true, instrumente: [], hauptrisiko: "", begruendung: "" }, p.model)) },
       beta: { messages: { create: async (p: any) => (calls.push(p), answer({ themen: [], art: "meinung", neu: true, instrumente: [],
         hauptrisiko: "", begruendung: "" }, p.model)) } },
     };
     const c = new Claude(client, "claude-haiku-5-5", "claude-sonnet-5-5", "medium");
     const item = { source: "truthsocial" as const, externalId: "1", publishedAt: "2026-12-07T18:30:00.000Z", text: "t",
       url: "u", kind: "post" as const, imageUrls: ["https://img.test/a.jpg", "b", "c"] };
-    expect((await c.vorfilter(item)).result.marktrelevant).toBe(true);
+    const vp = await c.vorpruefung(item, "kontext");
+    expect(vp.result).toMatchObject({ marktrelevant: true, art: "drohung" });
     const r = await c.analyse(item, "kontext");
     expect(r.usage).toMatchObject({ model: "claude-sonnet-5-5", input: 10, output: 5 });
     expect(calls[0]).toMatchObject({ model: "claude-haiku-5-5", thinking: { type: "disabled" } });
-    expect(calls[0].output_config.format.type).toBe("json_schema");
+    expect(calls[0].output_config.format.schema.required).toContain("marktrelevant");
+    expect(calls[0].output_config.format.schema.required).toContain("instrumente");
+    expect(calls[0].fallbacks).toBeUndefined(); // Haiku kennt kein Ausweichmodell
+    expect(calls[0].messages[0].content.at(-1).text).toContain("kontext");
     expect(calls[1]).toMatchObject({ fallbacks: "default", betas: ["server-side-fallback-2026-07-01"] });
     expect(calls[1].output_config.effort).toBe("medium");
     expect(calls[1].system[0].cache_control).toEqual({ type: "ephemeral" });

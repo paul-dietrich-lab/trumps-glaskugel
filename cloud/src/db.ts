@@ -138,14 +138,16 @@ export async function insertCheck(db: D1Database, c: DueCheck, now: Date, preis:
     .bind(c.id, c.stunden, iso(now), preis, rendite, rendite === null ? null : rendite > 0 ? 1 : 0).run();
 }
 
-export interface Bilanz { eintraege: number; relevant: number; signale: number; gesendet: number; kosten: number }
+export interface Bilanz { eintraege: number; relevant: number; sonnet: number; signale: number; gesendet: number; kosten: number }
 
 export async function tagesBilanz(db: D1Database, vonIso: string, day: string): Promise<Bilanz> {
   const r = await db.prepare("SELECT"
     + " (SELECT COUNT(*) FROM items WHERE fetched_at>=?) AS eintraege,"
-    + " (SELECT COUNT(*) FROM analyses WHERE created_at>=? AND analysis_json IS NOT NULL) AS relevant,"
+    + " (SELECT COUNT(*) FROM analyses WHERE created_at>=? AND (analysis_json IS NOT NULL"
+    + "   OR json_extract(prefilter_json,'$.marktrelevant')=1)) AS relevant,"
+    + " (SELECT COUNT(*) FROM analyses WHERE created_at>=? AND analysis_json IS NOT NULL) AS sonnet,"
     + " (SELECT COUNT(*) FROM signals WHERE created_at>=?) AS signale,"
     + " (SELECT COUNT(*) FROM signals WHERE created_at>=? AND gesendet=1) AS gesendet")
-    .bind(vonIso, vonIso, vonIso, vonIso).first<Omit<Bilanz, "kosten">>();
-  return { eintraege: 0, relevant: 0, signale: 0, gesendet: 0, ...(r ?? {}), kosten: await costForDay(db, day) };
+    .bind(vonIso, vonIso, vonIso, vonIso, vonIso).first<Omit<Bilanz, "kosten">>();
+  return { eintraege: 0, relevant: 0, sonnet: 0, signale: 0, gesendet: 0, ...(r ?? {}), kosten: await costForDay(db, day) };
 }

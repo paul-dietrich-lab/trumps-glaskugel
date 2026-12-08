@@ -1,5 +1,5 @@
 // Ein Lauf (alle 2 Minuten): Quellen holen -> neue Eintraege analysieren -> Signale per Telegram.
-import type { Analyse, Usage, Vorfilter } from "./claude";
+import type { Analyse, Usage, Vorpruefung } from "./claude";
 import { kostenEur } from "./costs";
 import * as db from "./db";
 import type { Quote } from "./market";
@@ -11,12 +11,13 @@ import { berlin, berlinDay, berlinOffset, marketStatus } from "./time";
 export interface Cfg {
   tageslimitEur: number; usdZuEur: number; minScore: number; minKonfidenz: number; schwelleProzent: number;
   stopProzent: number; zielFaktor: number; maxProLauf: number; nachbewertungStunden: number[]; tagesbilanz: boolean;
+  sonnetAbScore: number; // Sonnet nur, wenn Haikus Einschaetzung mindestens diesen Score erreichen koennte
 }
 
 export interface Deps {
   db: D1Database;
   claude: {
-    vorfilter(item: Item): Promise<{ result: Vorfilter; usage: Usage }>;
+    vorpruefung(item: Item, context: string): Promise<{ result: Vorpruefung | null; usage: Usage }>;
     analyse(item: Item, context: string): Promise<{ result: Analyse | null; usage: Usage }>;
   };
   quotes: { quote(symbol: string, postTime: Date, now?: Date): Promise<Quote>; priceNow(symbol: string): Promise<number | null> };
@@ -30,13 +31,19 @@ export interface Deps {
 const MAX_ALTER_STD: Record<Item["source"], number> = { truthsocial: 6, whitehouse: 48, federal_register: 240 };
 // Externe Abrufe pro Lauf: Cloudflare Free erlaubt 50, wir bleiben darunter.
 const BUDGET = 44;
-const PRO_EINTRAG = 9; // Vorfilter + Analyse + bis zu 6 Kurse + Telegram
+const PRO_EINTRAG = 9; // Vorpruefung + Analyse + bis zu 6 Kurse + Telegram
 
 export function quellenFuerMinute(minute: number): Item["source"][] {
   const q: Item["source"][] = ["truthsocial"];
   if (minute % 10 === 0) q.push("whitehouse");
   if (minute % 10 === 4) q.push("federal_register");
   return q;
+}
+
+/** Lohnt sich die teurere Sonnet-Analyse? Haikus bester moeglicher Score ohne Marktdaten und Trefferquote. */
+export function istKandidat(v: Vorpruefung, abScore: number): boolean {
+  if (!v.instrumente.length) return v.art === "umgesetzte_massnahme" || v.art === "ankuendigung_mit_termin";
+  return Math.max(...v.instrumente.map((i) => score(i.konfidenz, v.art, v.neu, false, null))) >= abScore;
 }
 
 export class Lauf {
@@ -146,21 +153,29 @@ export class Lauf {
     const item = db.toItem(row);
     if (await this.limitErreicht()) { await db.setStatus(DB, row.id, "limit"); return "limit"; }
 
-    this.budget -= 2;
+    const kontext = await db.recentContext(DB, row);
+    this.budget -= 1;
     let t0 = Date.now();
-    const vf = await this.d.claude.vorfilter(item);
-    await this.kosten("vorfilter", vf.usage);
-    if (!vf.result.marktrelevant) {
-      await db.insertAnalysis(DB, row.id, this.now(), vf.result, null, vf.usage.model, Date.now() - t0);
+    const vp = await this.d.claude.vorpruefung(item, kontext);
+    await this.kosten("vorpruefung", vp.usage);
+    const haikuMs = Date.now() - t0;
+    if (vp.result && !vp.result.marktrelevant) {
+      await db.insertAnalysis(DB, row.id, this.now(), vp.result, null, vp.usage.model, haikuMs);
       await db.setStatus(DB, row.id, "irrelevant");
       return "irrelevant";
     }
+    if (vp.result && !istKandidat(vp.result, cfg.sonnetAbScore)) {
+      await db.insertAnalysis(DB, row.id, this.now(), vp.result, null, vp.usage.model, haikuMs);
+      await db.setStatus(DB, row.id, "kein_kandidat");
+      return "kein_kandidat";
+    }
     if (await this.limitErreicht()) { await db.setStatus(DB, row.id, "limit"); return "limit"; }
 
+    this.budget -= 1;
     t0 = Date.now();
-    const an = await this.d.claude.analyse(item, await db.recentContext(DB, row));
+    const an = await this.d.claude.analyse(item, kontext);
     await this.kosten("analyse", an.usage);
-    await db.insertAnalysis(DB, row.id, this.now(), vf.result, an.result, an.usage.model, Date.now() - t0);
+    await db.insertAnalysis(DB, row.id, this.now(), vp.result ?? { abgelehnt: true }, an.result, an.usage.model, Date.now() - t0);
     if (!an.result) { await db.setStatus(DB, row.id, "abgelehnt"); return "abgelehnt"; }
     await db.setStatus(DB, row.id, "analysiert");
     const a = an.result;
@@ -222,7 +237,7 @@ export class Lauf {
     await db.setState(this.d.db, key, "1");
     const mitternacht = new Date(Date.parse(`${t.date}T00:00:00Z`) - berlinOffset(this.start) * 3600_000);
     const b = await db.tagesBilanz(this.d.db, db.iso(mitternacht), t.date);
-    await this.send(`🌙 <b>Tagesbilanz</b> ${t.ddmm}\nNeue Einträge: ${b.eintraege} · marktrelevant analysiert: ${b.relevant}\n`
+    await this.send(`🌙 <b>Tagesbilanz</b> ${t.ddmm}\nNeue Einträge: ${b.eintraege} · marktrelevant: ${b.relevant} · genau geprüft: ${b.sonnet}\n`
       + `Signale: ${b.signale} (davon gesendet: ${b.gesendet})\nClaude-Kosten heute: ${deNum(b.kosten, 3)} € von ${deNum(this.d.cfg.tageslimitEur)} €`);
   }
 }

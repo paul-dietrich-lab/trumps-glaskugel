@@ -3,7 +3,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import mapping from "./mapping.json";
 import type { Item } from "./sources";
 
-export interface Vorfilter { marktrelevant: boolean; grund: string }
 export type Art = "meinung" | "drohung" | "ankuendigung_mit_termin" | "umgesetzte_massnahme";
 export interface Instrument {
   name: string; yahoo_symbol: string; typ: string; richtung: "steigt" | "faellt";
@@ -13,14 +12,9 @@ export interface Instrument {
 export interface Analyse {
   themen: string[]; art: Art; neu: boolean; instrumente: Instrument[]; hauptrisiko: string; begruendung: string;
 }
+/** Haiku-Vorpruefung: dieselbe Analyse wie Sonnet, plus Relevanz-Entscheidung. */
+export interface Vorpruefung extends Analyse { marktrelevant: boolean; grund: string }
 export interface Usage { model: string; input: number; output: number; cache_read: number; cache_write: number }
-
-export const VORFILTER_SCHEMA = {
-  type: "object",
-  properties: { marktrelevant: { type: "boolean" }, grund: { type: "string" } },
-  required: ["marktrelevant", "grund"],
-  additionalProperties: false,
-};
 
 const INSTRUMENT_SCHEMA = {
   type: "object",
@@ -52,9 +46,8 @@ export const ANALYSE_SCHEMA = {
   additionalProperties: false,
 };
 
-export const VORFILTER_SYSTEM = `Du sortierst Aussagen von Donald Trump (Posts auf Truth Social, Erlasse, Proklamationen) vor.
-Entscheide nur, ob die Aussage plausibel Kurse an den Finanzmaerkten bewegen kann: Aktien, Branchen, Indizes,
-Rohstoffe, Waehrungen, Anleihen oder Krypto.
+const RELEVANZ = `Marktrelevant heisst: Die Aussage kann plausibel Kurse an den Finanzmaerkten bewegen (Aktien, Branchen,
+Indizes, Rohstoffe, Waehrungen, Anleihen oder Krypto).
 
 Marktrelevant sind zum Beispiel: Zoelle und Handelsabkommen, Sanktionen, Exportkontrollen, Aussagen zu
 einzelnen Unternehmen, Energie und Oel, Medikamentenpreise, Ruestung und Kriege, Zinsen und Fed, Krypto,
@@ -62,7 +55,7 @@ Regulierung, Staatsauftraege, Steuern.
 Nicht marktrelevant sind zum Beispiel: Wahlkampf, persoenliche Angriffe, Gerichtsverfahren ohne
 Wirtschaftsbezug, Glueckwuensche, Feiertage, reine Repost-Werbung.
 
-Antworte knapp. Im Zweifel: marktrelevant = true.`;
+Im Zweifel: marktrelevant = true.`;
 
 export const ANALYSE_SYSTEM = `Du bist ein nuechterner Analyst fuer ereignisgetriebenes Trading. Du bewertest oeffentliche Aussagen
 von Donald Trump darauf, welche handelbaren Werte sie in den naechsten Stunden bis Wochen beeinflussen koennten.
@@ -93,6 +86,20 @@ So gehst du vor:
 
 Startliste "Thema -> typische Instrumente" (ergaenzen erlaubt, nicht darauf beschraenken):
 ${JSON.stringify(mapping, null, 1)}`;
+
+export const VORPRUEFUNG_SCHEMA = {
+  type: "object",
+  properties: { marktrelevant: { type: "boolean" }, grund: { type: "string" }, ...ANALYSE_SCHEMA.properties },
+  required: ["marktrelevant", "grund", ...ANALYSE_SCHEMA.required],
+  additionalProperties: false,
+};
+
+export const VORPRUEFUNG_SYSTEM = `${ANALYSE_SYSTEM}
+
+Zusaetzlich entscheidest du zuerst, ob die Aussage marktrelevant ist.
+${RELEVANZ}
+Wenn nicht marktrelevant: marktrelevant = false, grund in einem Satz, leere Instrumentenliste, art = meinung,
+hauptrisiko und begruendung leer. Sonst die vollstaendige Analyse wie oben, grund in einem Satz.`;
 
 export function itemBlock(item: Item): string {
   const quelle = { truthsocial: "Truth-Social-Post", whitehouse: "Weisses Haus (Presidential Actions)",
@@ -130,22 +137,29 @@ export function validateAnalyse(x: any): Analyse {
 export class Claude {
   constructor(private client: Anthropic, private preModel: string, private mainModel: string, private effort: string) {}
 
-  async vorfilter(item: Item): Promise<{ result: Vorfilter; usage: Usage }> {
+  private content(item: Item, context: string): any[] {
+    const content: any[] = item.imageUrls.slice(0, 2).map((url) => ({ type: "image", source: { type: "url", url } }));
+    content.push({ type: "text", text: `Letzte Eintraege als Kontext (neueste zuerst):\n${context}\n\n--- Zu bewerten ---\n${itemBlock(item)}` });
+    return content;
+  }
+
+  /** Stufe 1 (guenstig): Haiku entscheidet Relevanz und macht eine erste Analyse. null = Haiku hat abgelehnt. */
+  async vorpruefung(item: Item, context: string): Promise<{ result: Vorpruefung | null; usage: Usage }> {
     const resp: any = await this.client.messages.create({
       model: this.preModel,
-      max_tokens: 400,
+      max_tokens: 3000,
       thinking: { type: "disabled" },
-      output_config: { format: { type: "json_schema", schema: VORFILTER_SCHEMA } },
-      system: VORFILTER_SYSTEM,
-      messages: [{ role: "user", content: itemBlock(item) }],
+      output_config: { format: { type: "json_schema", schema: VORPRUEFUNG_SCHEMA } },
+      system: [{ type: "text", text: VORPRUEFUNG_SYSTEM, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: this.content(item, context) }],
     } as any);
-    if (resp.stop_reason === "refusal") return { result: { marktrelevant: false, grund: "abgelehnt" }, usage: usageOf(resp) };
-    return { result: JSON.parse(firstText(resp)), usage: usageOf(resp) };
+    if (resp.stop_reason === "refusal") return { result: null, usage: usageOf(resp) };
+    if (resp.stop_reason === "max_tokens") throw new Error("Vorpruefung abgeschnitten");
+    const x = JSON.parse(firstText(resp));
+    return { result: { ...validateAnalyse(x), marktrelevant: Boolean(x.marktrelevant), grund: String(x.grund ?? "") }, usage: usageOf(resp) };
   }
 
   async analyse(item: Item, context: string): Promise<{ result: Analyse | null; usage: Usage }> {
-    const content: any[] = item.imageUrls.slice(0, 2).map((url) => ({ type: "image", source: { type: "url", url } }));
-    content.push({ type: "text", text: `Letzte Eintraege als Kontext (neueste zuerst):\n${context}\n\n--- Zu bewerten ---\n${itemBlock(item)}` });
     const resp: any = await this.client.beta.messages.create({
       model: this.mainModel,
       max_tokens: 8000,
@@ -153,7 +167,7 @@ export class Claude {
       fallbacks: "default", // lehnt Sonnet ab, springt automatisch ein anderes Modell ein
       output_config: { effort: this.effort, format: { type: "json_schema", schema: ANALYSE_SCHEMA } },
       system: [{ type: "text", text: ANALYSE_SYSTEM, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content }],
+      messages: [{ role: "user", content: this.content(item, context) }],
     } as any);
     if (resp.stop_reason === "refusal") return { result: null, usage: usageOf(resp) };
     if (resp.stop_reason === "max_tokens") throw new Error("Analyse abgeschnitten");

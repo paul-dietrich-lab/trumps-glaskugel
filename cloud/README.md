@@ -3,7 +3,11 @@
 Dieser Teil läuft auf Cloudflare und schickt dir Telegram-Signale, **auch wenn dein PC aus ist**.
 Alle 2 Minuten prüft er Truth Social, alle 10 Minuten das Weiße Haus und das Federal Register.
 
-Kosten: Cloudflare kostenlos (Free-Plan). Claude wie auf dem PC, höchstens 0,15 € pro Tag (`TAGESLIMIT_EUR`).
+Kosten: Cloudflare kostenlos (Free-Plan). Claude höchstens 0,15 € pro Tag (`TAGESLIMIT_EUR`).
+
+So wird analysiert: Claude Haiku prüft jeden neuen Eintrag (Bruchteil eines Cents) und schätzt die betroffenen Werte.
+Nur wenn daraus ein Signal werden könnte (möglicher Score ab `SONNET_AB_SCORE`, Standard 40), prüft Claude Sonnet
+genau nach (etwa 2 Cent). Signale kommen nur aus der Sonnet-Analyse.
 
 ## Einmal einrichten (auf dem PC, im Ordner `cloud`)
 

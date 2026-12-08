@@ -1,5 +1,5 @@
-// Cloudflare Worker: laeuft per Zeitplan alle 2 Minuten, auch wenn dein PC aus ist.
 import Anthropic from "@anthropic-ai/sdk";
+// Cloudflare Worker: laeuft per Zeitplan alle 2 Minuten, auch wenn dein PC aus ist.
 import { Claude } from "./claude";
 import { costForDay, getState } from "./db";
 import { Quotes } from "./market";
@@ -16,7 +16,7 @@ export interface Env {
   VORFILTER_MODELL: string; ANALYSE_MODELL: string; ANALYSE_EFFORT: string;
   TAGESLIMIT_EUR: string; USD_ZU_EUR: string; MIN_SCORE: string; MIN_KONFIDENZ: string;
   EINGEPREIST_SCHWELLE_PROZENT: string; STOP_LOSS_PROZENT: string; ZIEL_FAKTOR: string;
-  MAX_EINTRAEGE_PRO_LAUF: string; NACHBEWERTUNG_STUNDEN?: string; TAGESBILANZ?: string;
+  MAX_EINTRAEGE_PRO_LAUF: string; NACHBEWERTUNG_STUNDEN?: string; TAGESBILANZ?: string; SONNET_AB_SCORE?: string;
 }
 
 export function cfgAus(env: Env): Cfg {
@@ -27,6 +27,7 @@ export function cfgAus(env: Env): Cfg {
     stopProzent: n(env.STOP_LOSS_PROZENT, 4), zielFaktor: n(env.ZIEL_FAKTOR, 2), maxProLauf: n(env.MAX_EINTRAEGE_PRO_LAUF, 3),
     nachbewertungStunden: (env.NACHBEWERTUNG_STUNDEN ?? "1,24,120").split(",").map(Number).filter((x) => x > 0),
     tagesbilanz: (env.TAGESBILANZ ?? "ja") !== "nein",
+    sonnetAbScore: n(env.SONNET_AB_SCORE, 40),
   };
 }
 
