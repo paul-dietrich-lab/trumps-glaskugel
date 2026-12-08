@@ -10,7 +10,7 @@ crons = ["*/2 * * * *"]   # alle 2 Minuten
 [[d1_databases]]
 binding = "DB"
 database_name = "glaskugel"
-database_id = "WIRD_BEIM_EINRICHTEN_EINGETRAGEN"
+database_id = "7b277eeb-5bd3-47dd-a24e-bb35f5585dcd"
 
 [vars]
 VORFILTER_MODELL = "claude-haiku-5-5"
