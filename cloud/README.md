@@ -36,6 +36,24 @@ Der PC bleibt für Backtest und Auswertungen da.
 - Posts, die beim ersten Sehen älter als 6 Stunden sind (Weißes Haus: 2 Tage), werden nur gespeichert.
 - Fällt eine Quelle über 3 Stunden aus, kommt einmal am Tag eine Warnung.
 
+## Backtest (auf dem PC)
+
+Prüft mit alten Posts, ob die Signale etwas taugen. Gleiche Prompts und Regeln wie live, aber im Batch zum halben Preis.
+Nur Posts nach dem Wissensstand der Modelle (ab Juli 2026), damit Claude die Kursreaktion nicht schon kennt.
+Harte Kostengrenze: 8 € insgesamt.
+
+```
+npm run backtest -- laden --von 2026-07-01 --bis 2026-12-01
+npm run backtest -- haiku          (zeigt nur die Kosten-Schätzung)
+npm run backtest -- haiku --ja     (startet, wartet bis zu 90 Minuten)
+npm run backtest -- sonnet --ja
+npm run backtest -- kurse
+npm run backtest -- auswertung     (Bericht in .backtest/bericht.md)
+```
+
+Einstieg zum Schlusskurs der Stunde, in der das Signal angekommen wäre (realistisch für manuelles Ordern).
+Ausgewertet werden Trefferquote mit 95-%-Bereich, Rendite gegenüber dem S&P 500 und eine einfache Kauf-Strategie mit Gebühren.
+
 ## Für Entwickler
 
 `npm test` (Tests ohne Netz und ohne Kosten), `npm run check` (Typprüfung).
