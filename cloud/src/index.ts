@@ -44,13 +44,23 @@ function deps(env: Env): Deps {
 
 export default {
   async scheduled(controller, env) {
+    if (!env.ANTHROPIC_API_KEY || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+      console.log("Schluessel fehlen noch (npm run secrets), Lauf uebersprungen");
+      return;
+    }
     const log = await new Lauf(deps(env), new Date(controller.scheduledTime)).run();
     if (log.length) console.log(log.join(" | "));
   },
 
   // Kleine Statusseite fuer das Handy. Zeigt nur Zahlen, keine Schluessel und keine Inhalte.
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== "/") return new Response("Nicht gefunden", { status: 404 });
+    const pfad = new URL(request.url).pathname;
+    const text = (t: string) => new Response(t, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    if (pfad === "/kurs-test") {
+      const p = await new Quotes().priceNow("^GSPC");
+      return text(p ? `Yahoo-Kurse: erreichbar (S&P 500: ${p.toFixed(2)})` : "Yahoo-Kurse: von hier aus nicht erreichbar");
+    }
+    if (pfad !== "/") return new Response("Nicht gefunden", { status: 404 });
     const now = new Date();
     const letzter = await getState(env.DB, "letzter_lauf");
     const kosten = await costForDay(env.DB, berlinDay(now));
@@ -64,6 +74,6 @@ export default {
       `Claude-Kosten heute: ${kosten.toFixed(3).replace(".", ",")} € von ${cfgAus(env).tageslimitEur.toFixed(2).replace(".", ",")} €`,
       `Gesendete Signale (7 Tage): ${signale ?? 0}`,
     ];
-    return new Response(zeilen.join("\n"), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    return text(zeilen.join("\n"));
   },
 } satisfies ExportedHandler<Env>;
