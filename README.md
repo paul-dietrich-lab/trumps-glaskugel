@@ -30,6 +30,9 @@ Ob es überhaupt einen Vorteil gibt, soll erst der Backtest (Phase 2) und das Pa
 ## Benutzen
 
 Doppelklick auf **`start.bat`** startet das Tool. Das Fenster offen lassen, solange es laufen soll.
+Für den Dauerbetrieb gibt es **`dauerbetrieb.bat`**: startet nach einem Absturz automatisch neu und wird
+über eine Verknüpfung im Windows-Autostart bei jeder Anmeldung minimiert gestartet. Es läuft immer nur eine Glaskugel gleichzeitig.
+Der Laptop darf dafür nicht in den Standby gehen.
 Beim allerersten Start werden vorhandene alte Posts nur gespeichert, nicht analysiert.
 
 Zusätzliche Befehle (in der Eingabeaufforderung im Ordner):

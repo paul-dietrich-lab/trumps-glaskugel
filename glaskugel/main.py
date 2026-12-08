@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import socket
 import sys
 import time
 from logging.handlers import RotatingFileHandler
@@ -36,6 +37,22 @@ def setup_logging(cfg) -> None:
     root.handlers[:] = [fh, sh]
     for noisy in ("httpx", "httpcore", "httpx2", "httpcore2", "anthropic", "yfinance", "peewee", "urllib3", "curl_cffi"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+_LOCK: socket.socket | None = None
+
+
+def single_instance(port: int = 47613) -> bool:
+    """Verhindert, dass die Dauerschleife zweimal gleichzeitig laeuft."""
+    global _LOCK
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", port))
+    except OSError:
+        s.close()
+        return False
+    _LOCK = s
+    return True
 
 
 def build(cfg):
@@ -144,6 +161,9 @@ def main() -> None:
         db = DB(resolve(cfg["datenbank"]))
         print(f"Kosten heute ({today_berlin()}): {db.cost_for_day(today_berlin()):.4f} EUR")
     else:
+        if not single_instance():
+            print("Die Glaskugel laeuft bereits (z. B. im Autostart). Nichts zu tun.")
+            sys.exit(3)
         try:
             asyncio.run(run_forever(cfg))
         except KeyboardInterrupt:
