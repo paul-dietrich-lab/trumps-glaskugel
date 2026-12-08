@@ -108,7 +108,7 @@ export function itemBlock(item: Item): string {
   return `Quelle: ${quelle}${art}\nZeitpunkt: ${item.publishedAt.slice(0, 16)} UTC\nLink: ${item.url}\n\nText:\n${item.text.slice(0, 6000)}`;
 }
 
-function usageOf(resp: any): Usage {
+export function usageOf(resp: any): Usage {
   const u = resp.usage ?? {};
   return { model: resp.model, input: u.input_tokens ?? 0, output: u.output_tokens ?? 0,
     cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0 };
@@ -134,43 +134,87 @@ export function validateAnalyse(x: any): Analyse {
     hauptrisiko: String(x.hauptrisiko ?? ""), begruendung: String(x.begruendung ?? "") };
 }
 
+/** Nachrichteninhalt: bis zu 2 Bilder plus Kontext und Eintrag. ohneBilder, wenn Claude die Bilder nicht laden konnte. */
+export function userContent(item: Item, context: string, ohneBilder = false): any[] {
+  const content: any[] = ohneBilder ? [] : item.imageUrls.slice(0, 2).map((url) => ({ type: "image", source: { type: "url", url } }));
+  const hinweis = ohneBilder && item.imageUrls.length ? "\n(Der Post enthaelt Bilder, die nicht geladen werden konnten.)" : "";
+  content.push({ type: "text", text: `Letzte Eintraege als Kontext (neueste zuerst):\n${context}\n\n--- Zu bewerten ---\n${itemBlock(item)}${hinweis}` });
+  return content;
+}
+
+/** Anfrage fuer die Haiku-Vorpruefung (live und im Backtest gleich). */
+export function vorpruefungParams(model: string, item: Item, context: string, ohneBilder = false) {
+  return {
+    model,
+    max_tokens: 3000,
+    thinking: { type: "disabled" },
+    output_config: { format: { type: "json_schema", schema: VORPRUEFUNG_SCHEMA } },
+    system: [{ type: "text", text: VORPRUEFUNG_SYSTEM, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: userContent(item, context, ohneBilder) }],
+  };
+}
+
+/** Anfrage fuer die Sonnet-Analyse. mitAusweichmodell nur live (Beta-Funktion), im Backtest ohne. */
+export function analyseParams(model: string, effort: string, item: Item, context: string, ohneBilder = false, mitAusweichmodell = true) {
+  return {
+    model,
+    max_tokens: 8000,
+    ...(mitAusweichmodell ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
+    output_config: { effort, format: { type: "json_schema", schema: ANALYSE_SCHEMA } },
+    system: [{ type: "text", text: ANALYSE_SYSTEM, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: userContent(item, context, ohneBilder) }],
+  };
+}
+
+/** Antwort der Vorpruefung auswerten. null = abgelehnt. */
+export function parseVorpruefung(resp: any): Vorpruefung | null {
+  if (resp.stop_reason === "refusal") return null;
+  if (resp.stop_reason === "max_tokens") throw new Error("Vorpruefung abgeschnitten");
+  const x = JSON.parse(firstText(resp));
+  return { ...validateAnalyse(x), marktrelevant: Boolean(x.marktrelevant), grund: String(x.grund ?? "") };
+}
+
+export function parseAnalyse(resp: any): Analyse | null {
+  if (resp.stop_reason === "refusal") return null;
+  if (resp.stop_reason === "max_tokens") throw new Error("Analyse abgeschnitten");
+  return validateAnalyse(JSON.parse(firstText(resp)));
+}
+
+/** Claude konnte ein Bild nicht herunterladen (z. B. "400 Unable to download the file"). */
+export function istBildFehler(e: any): boolean {
+  const text = String(e?.message ?? e?.error?.message ?? e ?? "");
+  return (e?.status === 400 || /\b400\b|invalid_request/.test(text)) && /download|image|bild|fetch the url/i.test(text);
+}
+
 export class Claude {
+  private bildFehler = new Set<string>(); // Posts, deren Bilder Claude nicht laden konnte
+
   constructor(private client: Anthropic, private preModel: string, private mainModel: string, private effort: string) {}
 
-  private content(item: Item, context: string): any[] {
-    const content: any[] = item.imageUrls.slice(0, 2).map((url) => ({ type: "image", source: { type: "url", url } }));
-    content.push({ type: "text", text: `Letzte Eintraege als Kontext (neueste zuerst):\n${context}\n\n--- Zu bewerten ---\n${itemBlock(item)}` });
-    return content;
+  /** Erst mit Bildern versuchen; kann Claude sie nicht laden, ohne Bilder wiederholen. */
+  private async mitBildern<T>(item: Item, aufruf: (ohneBilder: boolean) => Promise<T>): Promise<T> {
+    const key = `${item.source}:${item.externalId}`;
+    if (!item.imageUrls.length || this.bildFehler.has(key)) return aufruf(item.imageUrls.length > 0);
+    try {
+      return await aufruf(false);
+    } catch (e) {
+      if (!istBildFehler(e)) throw e;
+      this.bildFehler.add(key);
+      return aufruf(true);
+    }
   }
 
   /** Stufe 1 (guenstig): Haiku entscheidet Relevanz und macht eine erste Analyse. null = Haiku hat abgelehnt. */
   async vorpruefung(item: Item, context: string): Promise<{ result: Vorpruefung | null; usage: Usage }> {
-    const resp: any = await this.client.messages.create({
-      model: this.preModel,
-      max_tokens: 3000,
-      thinking: { type: "disabled" },
-      output_config: { format: { type: "json_schema", schema: VORPRUEFUNG_SCHEMA } },
-      system: [{ type: "text", text: VORPRUEFUNG_SYSTEM, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: this.content(item, context) }],
-    } as any);
-    if (resp.stop_reason === "refusal") return { result: null, usage: usageOf(resp) };
-    if (resp.stop_reason === "max_tokens") throw new Error("Vorpruefung abgeschnitten");
-    const x = JSON.parse(firstText(resp));
-    return { result: { ...validateAnalyse(x), marktrelevant: Boolean(x.marktrelevant), grund: String(x.grund ?? "") }, usage: usageOf(resp) };
+    const resp: any = await this.mitBildern(item, (ohne) =>
+      this.client.messages.create(vorpruefungParams(this.preModel, item, context, ohne) as any));
+    return { result: parseVorpruefung(resp), usage: usageOf(resp) };
   }
 
+  /** Stufe 2: Sonnet prueft genau. Lehnt Sonnet ab, springt automatisch ein anderes Modell ein. */
   async analyse(item: Item, context: string): Promise<{ result: Analyse | null; usage: Usage }> {
-    const resp: any = await this.client.beta.messages.create({
-      model: this.mainModel,
-      max_tokens: 8000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default", // lehnt Sonnet ab, springt automatisch ein anderes Modell ein
-      output_config: { effort: this.effort, format: { type: "json_schema", schema: ANALYSE_SCHEMA } },
-      system: [{ type: "text", text: ANALYSE_SYSTEM, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: this.content(item, context) }],
-    } as any);
-    if (resp.stop_reason === "refusal") return { result: null, usage: usageOf(resp) };
-    if (resp.stop_reason === "max_tokens") throw new Error("Analyse abgeschnitten");
-    return { result: validateAnalyse(JSON.parse(firstText(resp))), usage: usageOf(resp) };
+    const resp: any = await this.mitBildern(item, (ohne) =>
+      this.client.beta.messages.create(analyseParams(this.mainModel, this.effort, item, context, ohne) as any));
+    return { result: parseAnalyse(resp), usage: usageOf(resp) };
   }
 }

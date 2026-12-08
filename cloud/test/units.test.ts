@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Claude, validateAnalyse } from "../src/claude";
+import { Claude, istBildFehler, validateAnalyse } from "../src/claude";
 import { kostenEur } from "../src/costs";
 import { parseChart } from "../src/market";
 import { istKandidat, quellenFuerMinute } from "../src/pipeline";
@@ -82,6 +82,34 @@ describe("Score", () => {
     const u = { model: "claude-sonnet-5-5-20261101", input: 1000, output: 200, cache_read: 0, cache_write: 0 };
     expect(kostenEur(u, 0.86)).toBeCloseTo(0.00344, 6);
     expect(kostenEur({ ...u, model: "unbekannt" }, 1)).toBeCloseTo(0.01, 6); // vorsichtig teuer
+  });
+});
+
+describe("Bilder, die Claude nicht laden kann", () => {
+  it("wiederholt ohne Bilder", async () => {
+    const calls: any[] = [];
+    const client: any = { messages: { create: async (p: any) => {
+      calls.push(p);
+      if (p.messages[0].content.some((b: any) => b.type === "image")) {
+        throw Object.assign(new Error("400 Unable to download the file. Please verify the URL and try again."), { status: 400 });
+      }
+      return { content: [{ type: "text", text: JSON.stringify({ marktrelevant: false, grund: "g", themen: [], art: "meinung", neu: true,
+        instrumente: [], hauptrisiko: "", begruendung: "" }) }], stop_reason: "end_turn", model: p.model, usage: {} };
+    } } };
+    const c = new Claude(client, "claude-haiku-5-5", "claude-sonnet-5-5", "medium");
+    const item = { source: "truthsocial" as const, externalId: "9", publishedAt: "2026-12-08T11:35:40.000Z", text: "View image",
+      url: "u", kind: "quote" as const, imageUrls: ["https://static-assets-1.truthsocial.com/x.jpg"] };
+    expect((await c.vorpruefung(item, "k")).result?.marktrelevant).toBe(false);
+    expect(calls.length).toBe(2);
+    expect(calls[1].messages[0].content.at(-1).text).toContain("nicht geladen werden");
+    await c.vorpruefung(item, "k"); // beim naechsten Mal gleich ohne Bilder
+    expect(calls.length).toBe(3);
+  });
+
+  it("andere Fehler werden nicht verschluckt", () => {
+    expect(istBildFehler({ status: 400, message: "400 Unable to download the file." })).toBe(true);
+    expect(istBildFehler({ status: 529, message: "Overloaded" })).toBe(false);
+    expect(istBildFehler({ status: 400, message: "max_tokens too large" })).toBe(false);
   });
 });
 

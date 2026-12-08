@@ -72,7 +72,9 @@ export class Lauf {
     for (let i = 0; i < this.d.cfg.maxProLauf && this.budget >= PRO_EINTRAG; i++) {
       const row = await db.claimNext(DB, this.now());
       if (!row) break;
-      this.log.push(`Eintrag ${row.id}: ${await this.verarbeite(row)}`);
+      const ergebnis = await this.verarbeite(row);
+      this.log.push(`Eintrag ${row.id}: ${ergebnis}`);
+      if (ergebnis.startsWith("fehler")) break; // nicht im selben Lauf erneut versuchen (Stoerung abwarten)
     }
     if (this.start.getUTCMinutes() % 30 === 6) await this.nachbewertung();
     await this.tagesbilanz();

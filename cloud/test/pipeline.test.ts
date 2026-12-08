@@ -152,6 +152,14 @@ describe("Cloud-Ablauf", () => {
     expect((await t.status())["1002"]).toBe("fehler");
   });
 
+  it("versucht einen fehlgeschlagenen Eintrag nicht im selben Lauf erneut", async () => {
+    const t = setup({ vorfilterFehler: true });
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    expect(t.calls.length).toBe(1);
+  });
+
   it("gibt haengengebliebene Eintraege wieder frei", async () => {
     const t = setup();
     await t.lauf();
