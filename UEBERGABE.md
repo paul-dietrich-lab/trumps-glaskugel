@@ -1,43 +1,47 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Dienstag, 08.12.2026, 11:10 Uhr. Nächste Arbeitssitzung: heute ab 20 Uhr.
+Stand: Dienstag, 08.12.2026, 20:20 Uhr (Abendsitzung). Nächste Sitzung: morgen ab 20 Uhr.
 
 ## Was jetzt läuft
 
 - **Cloud-Version (Cloudflare, kostenlos)** läuft rund um die Uhr, auch wenn der PC aus ist.
   - Statusseite fürs Handy: https://glaskugel.glaskugel-cloud.workers.dev (Kurs-Check: `/kurs-test`)
-  - Zeitplan: alle 2 Minuten Truth Social, alle 10 Minuten Weißes Haus und Federal Register
-  - Datenbank: Cloudflare D1 `glaskugel`, Schlüssel als Cloudflare-Secrets hinterlegt
-  - Ablauf pro neuem Post: Haiku prüft vor (Relevanz und erste Einschätzung, etwa 0,1 Cent) → nur wenn ein Signal möglich ist (Score ab 40), prüft Sonnet genau (etwa 2,4 Cent) → Kurse von Yahoo → Score → Telegram ab Score 60
-  - Nachbewertung der Signale nach 1 Std., 1 Tag und 5 Tagen, Tagesbilanz um 22 Uhr auf Telegram
-  - Tageslimit Claude: 0,15 € (heute schon 0,048 € durch zwei Tests verbraucht)
-- **Geprüft:** Startnachricht auf Telegram angekommen, Test-Signal (erfundener Zoll auf Chips aus Taiwan, TSMC fällt, Score 65) angekommen, Yahoo-Kurse aus der Cloud erreichbar. Testdaten sind aus der Statistik entfernt.
-- **PC-Version (Python)** läuft nicht. Sie bleibt für Backtest und Auswertungen. Nicht gleichzeitig dauerhaft starten, sonst kommen Signale doppelt.
+  - Alle 2 Minuten Truth Social, alle 10 Minuten Weißes Haus und Federal Register
+  - Haiku prüft jeden neuen Post (etwa 0,07 Cent), Sonnet nur bei möglichem Signal (etwa 2,4 Cent), Telegram ab Score 60
+  - Nachbewertung nach 1 Std., 1 Tag, 5 Tagen; Tagesbilanz 22 Uhr; Tageslimit Claude 0,15 €
+- **Heute (08.12.) bis 20 Uhr:** 14 echte Posts, 12 nicht marktrelevant, 1 marktrelevant ohne Signal-Chance (Lob für Nvidia, Haiku-Konfidenz 0,45), kein Signal. Claude-Kosten echter Betrieb: etwa 1 Cent (plus 4,7 Cent für zwei Tests).
+- **Rechenzeit:** Mittelwert 6 bis 12 ms, Spitzen bis 42 ms pro Lauf. Cloudflare hat alle Läufe als erfolgreich gewertet, keine Abbrüche.
+
+## Heute Abend erledigt
+
+1. Fehler gefunden: Ein Post mit Bild (Truth-Social-Bildserver) landete auf "fehler", weil Claude das Bild nicht laden konnte. Jetzt wird automatisch ohne Bild wiederholt, und ein Fehler wird nicht mehr im selben Lauf erneut versucht. **Noch nicht hochgeladen** (PC war aus), liegt auf GitHub.
+2. **Backtest gebaut** (`cloud/backtest/`): gleiche Prompts und Regeln wie live, im Batch zum halben Preis, nur Posts ab Juli 2026 (Wissensstand der Modelle: Juni 2026), Kostenschätzung vor dem Start, harte Grenze 8 €. Auswertung mit Trefferquote und 95-%-Bereich, Vergleich mit S&P 500, Kauf-Strategie mit Gebühren, Haiku allein gegen Sonnet. 33 Tests grün.
+3. Geschätzte Backtest-Kosten Juli bis November: etwa 3,5 bis 5 € (rund 3.800 Posts).
 
 ## Wo was liegt
 
-- GitHub: `paul-dietrich-lab/trumps-glaskugel`, Ordner `cloud/` = Cloud-Version, Rest = PC-Version
-- PC: `C:\Users\padij\Desktop\Trumps Glaskugel` (kein Git), Schlüssel nur in `.env` dort
-- Auf dem PC: Node 22 aus dem Pinokio-Ordner, Wrangler ist bei Cloudflare angemeldet
-- Neu hochladen nach Änderungen: im Ordner `cloud` → `npm test`, dann `npx wrangler deploy`
+- GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
+- PC: `C:\Users\padij\Desktop\Trumps Glaskugel` (kein Git), Schlüssel nur in `.env`
+- Node 22 aus dem Pinokio-Ordner, Wrangler ist angemeldet
+- Hochladen: im Ordner `cloud` → `npm test`, dann `npx wrangler deploy`
+
+## Nächste Schritte (wenn der PC an ist)
+
+1. Neuesten Stand von GitHub auf den PC kopieren, `npm install`, `npm test`, `npx wrangler deploy` (Bild-Korrektur live)
+2. Backtest: `npm run backtest -- laden --von 2026-07-01 --bis 2026-12-01`, dann `haiku` (Schätzung), `haiku --ja`, `sonnet --ja`, `kurse`, `auswertung`
+3. Ergebnis ehrlich bewerten und mit Paul besprechen; danach Dashboard
 
 ## Offene Punkte
 
-1. **Rechenzeit:** Ein Lauf braucht 12 bis 40 ms, der Gratis-Plan nennt 10 ms. Cloudflare hat bisher alle Läufe als erfolgreich gewertet. Beobachten (Cloudflare-Auswertung); falls Abbrüche kommen, Bundle verkleinern.
-2. **PC-Version noch mit alter Logik** (Haiku nur als Vorfilter). Für den Backtest an die Cloud-Logik angleichen.
-3. **Federal Register:** neuester Eintrag war vom 30.11. Prüfen, ob der Filter zu eng ist.
-4. **Verzögerung von trumpstruth.org** gegenüber Truth Social messen (Spalte `latency`, Schritt `post_bis_nachricht`).
-5. Erste echte Signale abwarten und Haiku- gegen Sonnet-Einschätzung vergleichen (beide stehen in der Tabelle `analyses`).
+- Automatisches Hochladen über GitHub (Cloudflare Workers Builds), damit der PC dafür nicht mehr an sein muss. Braucht einmal Pauls Klick zum Verbinden von GitHub in Cloudflare.
+- Federal Register: neuester Eintrag 02.12., Weißes Haus 05.12. Beobachten, ob neue Erlasse ankommen.
+- Dashboard: Schutz überlegen (die workers.dev-Adresse ist öffentlich, dort nur Zahlen zeigen oder Zugang schützen).
+- Alte Python-Version: nur noch für Notfälle, nicht gleichzeitig dauerhaft laufen lassen.
 
-## Nächste Schritte heute Abend (ab 20 Uhr)
+## Fragen an Paul
 
-1. Tagesbilanz ansehen: Wie viele echte Posts, wie viele marktrelevant, wie oft Sonnet, Kosten.
-2. Rechenzeit und Fehler in der Cloudflare-Auswertung prüfen.
-3. **Phase 2 starten: Backtest.** Plan: alte Posts nach dem Wissensstand der Modelle laden, mit derselben Haiku/Sonnet-Logik bewerten, mit den Kursen danach vergleichen, Vorwissen sauber trennen. Einmalig 6 bis 8 € (von dir freigegeben). Ehrlich auswerten, ob die Strategie etwas bringt.
-4. Danach Dashboard (Trefferquote, Signale, Kosten) als Webseite.
-
-## Fragen an dich für heute Abend
-
-1. Passt die Tagesbilanz um 22 Uhr, oder lieber zu einer anderen Uhrzeit bzw. gar nicht?
-2. Mindest-Score 60 für ein Signal: so lassen, oder lieber weniger, dafür sicherere Signale (z. B. 70)?
-3. Backtest-Zeitraum: so weit zurück wie möglich, oder nur die letzten Monate?
+1. Kannst du morgen den PC für etwa 2 Stunden anlassen? Dann lade ich die Korrektur hoch und lasse den Backtest laufen.
+2. Soll ich das automatische Hochladen über GitHub einrichten? Du müsstest dafür einmal in Cloudflare GitHub verbinden.
+3. Backtest-Zeitraum Juli bis November 2026 (etwa 3,5 bis 5 €) ok?
+4. Tagesbilanz um 22 Uhr so lassen?
+5. Mindest-Score 60 so lassen, oder weniger, dafür sicherere Signale (70)?
