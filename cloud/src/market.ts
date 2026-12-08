@@ -34,7 +34,8 @@ export interface Fetcher { (url: string, init?: RequestInit): Promise<Response> 
 
 export class Quotes {
   private cache = new Map<string, Promise<any>>();
-  constructor(private doFetch: Fetcher = fetch) {}
+  // Pfeilfunktion statt "fetch" direkt: im Worker darf fetch nicht als Methode eines Objekts aufgerufen werden
+  constructor(private doFetch: Fetcher = (url, init) => fetch(url, init)) {}
 
   private chart(symbol: string, p: { interval: string; range: string }): Promise<any> {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`

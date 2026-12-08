@@ -56,7 +56,8 @@ export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatu
 export interface Sender { send(text: string): Promise<boolean> }
 
 export class Telegram implements Sender {
-  constructor(private token: string, private chatId: string, private doFetch: typeof fetch = fetch) {}
+  constructor(private token: string, private chatId: string,
+    private doFetch: (url: string, init?: RequestInit) => Promise<Response> = (url, init) => fetch(url, init)) {}
 
   async send(text: string): Promise<boolean> {
     if (!this.token || !this.chatId) return false;
