@@ -101,14 +101,16 @@ export async function logLatency(db: D1Database, itemId: number, step: string, m
 export interface SignalInsert {
   symbol: string; name: string; richtung: string; horizont: string; konfidenz: number; score: number;
   preis_beim_post: number | null; preis_beim_signal: number | null; bewegung_seit_post: number | null; eingepreist: boolean;
+  vorlauf_24h?: number | null; warnung_eingepreist?: boolean; // nur Notizen fuer die spaetere Auswertung
 }
 
 export async function insertSignals(db: D1Database, itemId: number, art: string, themen: string[], now: Date, s: SignalInsert[]): Promise<number[]> {
   if (!s.length) return [];
   const stmt = db.prepare("INSERT INTO signals(item_id,created_at,symbol,name,richtung,horizont,art,themen,konfidenz,score,"
-    + "preis_beim_post,preis_beim_signal,bewegung_seit_post,eingepreist) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+    + "preis_beim_post,preis_beim_signal,bewegung_seit_post,eingepreist,vorlauf_24h,warnung_eingepreist) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
   const res = await db.batch(s.map((x) => stmt.bind(itemId, iso(now), x.symbol, x.name, x.richtung, x.horizont, art,
-    JSON.stringify(themen), x.konfidenz, x.score, x.preis_beim_post, x.preis_beim_signal, x.bewegung_seit_post, x.eingepreist ? 1 : 0)));
+    JSON.stringify(themen), x.konfidenz, x.score, x.preis_beim_post, x.preis_beim_signal, x.bewegung_seit_post, x.eingepreist ? 1 : 0,
+    x.vorlauf_24h ?? null, x.warnung_eingepreist === undefined ? null : x.warnung_eingepreist ? 1 : 0)));
   return res.map((r) => Number(r.meta.last_row_id));
 }
 

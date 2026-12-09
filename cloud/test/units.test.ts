@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Claude, istBildFehler, validateAnalyse } from "../src/claude";
 import { kostenEur } from "../src/costs";
-import { parseChart } from "../src/market";
+import { parseChart, parseVorlauf } from "../src/market";
 import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
 import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
-import { deNum, dePct, formatSignal } from "../src/telegram";
+import { deNum, dePct, formatSignal, warntEingepreist } from "../src/telegram";
 import { kuerze, sauber } from "../src/text";
 import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus } from "../src/time";
 import { readFixture } from "./d1shim";
@@ -135,6 +135,16 @@ describe("Kurse", () => {
     expect(parseChart(data, 500, 300)).toEqual({ ref: 10, now: 13 });
     expect(parseChart(null, 500, 300)).toEqual({ ref: null, now: null });
   });
+
+  it("misst den Kurslauf der 24 Std. vor dem Post", () => {
+    const h = 3600;
+    const data = { chart: { result: [{ timestamp: [0, 12 * h, 24 * h, 30 * h, 36 * h],
+      indicators: { quote: [{ close: [100, 102, 103, 104, 110] }] } }] } };
+    // Post bei 31 Std.: letzte fertige Kerze 30 Std. (104), 24 Std. davor (6 Std.) gilt der Kurs von 0 Std. (100)
+    expect(parseVorlauf(data, 31 * h, 300)).toBeCloseTo(4);
+    expect(parseVorlauf(data, 13 * h, 300)).toBeNull(); // keine Daten 24 Std. vorher
+    expect(parseVorlauf(null, 13 * h, 300)).toBeNull();
+  });
 });
 
 describe("Telegram-Text", () => {
@@ -170,6 +180,28 @@ describe("Telegram-Text", () => {
     expect(beob).toContain("kein Kaufsignal");
     expect(beob).not.toContain("Vorschlag");
     expect(beob).toContain("Papier-Trade");
+  });
+
+  it("zeigt Vorlauf und Sonnets Eingepreist-Warnung als Notiz", () => {
+    const item = { source: "truthsocial" as const, externalId: "1", publishedAt: "2026-12-07T18:30:00.000Z",
+      text: "Strike", url: "https://x.test/1", kind: "post" as const, imageUrls: [] };
+    const a = { themen: ["Iran"], art: "umgesetzte_massnahme" as const, neu: true, instrumente: [],
+      hauptrisiko: "Der Anstieg ist womöglich schon eingepreist.", begruendung: "B" };
+    const z = { symbol: "BZ=F", name: "Brent", richtung: "steigt", horizont: "1_tag", konfidenz: 0.7, score: 62, preis: 80, move: 0.2,
+      eingepreist: false, in_de_handelbar: true, alternative: "", vorschlag: null, vorlauf: 4.5 };
+    const t = formatSignal(item, a, [z], "X", true);
+    expect(t).toContain("24 Std. davor +4,5 %");
+    expect(t).toContain("Notiz: Sonnet hält es selbst für vermutlich schon eingepreist");
+    const ohne = formatSignal(item, { ...a, hauptrisiko: "Deal platzt" }, [{ ...z, vorlauf: null }], "X", true);
+    expect(ohne).not.toContain("24 Std. davor");
+    expect(ohne).not.toContain("Notiz:");
+  });
+
+  it("erkennt die Eingepreist-Warnung in verschiedenen Formulierungen", () => {
+    expect(warntEingepreist("Teilweise bereits eingepreist")).toBe(true);
+    expect(warntEingepreist("Markt hat das schon erwartet")).toBe(true);
+    expect(warntEingepreist("could be priced in already")).toBe(true);
+    expect(warntEingepreist("Gegenreaktion der EU")).toBe(false);
   });
 });
 

@@ -5,7 +5,7 @@ import * as db from "./db";
 import type { Quote } from "./market";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "./score";
 import type { Item } from "./sources";
-import { formatSignal, type Sender, type Zeile, deNum, dePct } from "./telegram";
+import { formatSignal, type Sender, type Zeile, deNum, dePct, warntEingepreist } from "./telegram";
 import { berlin, berlinDay, berlinOffset, marketStatus } from "./time";
 
 export interface Cfg {
@@ -196,11 +196,13 @@ export class Lauf {
         score: score(ins.konfidenz, a.art, a.neu, ep, hit), preis: q.priceNow, move: q.movePct, eingepreist: ep,
         in_de_handelbar: ins.in_de_handelbar, alternative: ins.handelbare_alternative,
         vorschlag: q.priceNow ? vorschlag(q.priceNow, ins.richtung, cfg.stopProzent, cfg.zielFaktor) : null,
+        vorlauf: q.vorlauf24h ?? null,
       };
     });
     const ids = await db.insertSignals(DB, row.id, a.art, a.themen, this.now(), zeilen.map((z, k) => ({
       symbol: z.symbol, name: z.name, richtung: z.richtung, horizont: z.horizont, konfidenz: z.konfidenz, score: z.score,
       preis_beim_post: quotes[k].priceAtPost, preis_beim_signal: z.preis, bewegung_seit_post: z.move, eingepreist: z.eingepreist,
+      vorlauf_24h: z.vorlauf ?? null, warnung_eingepreist: warntEingepreist(a.hauptrisiko),
     })));
     zeilen.forEach((z, k) => (z.id = ids[k]));
 

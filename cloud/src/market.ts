@@ -1,7 +1,10 @@
 // Kurse ueber die oeffentliche Yahoo-Chart-Schnittstelle (kostenlos, inoffiziell, kann ausfallen).
 // Faellt sie aus, kommt das Signal trotzdem, nur ohne Kurs und ohne Eingepreist-Pruefung.
 
-export interface Quote { symbol: string; priceAtPost: number | null; priceNow: number | null; movePct: number | null }
+export interface Quote {
+  symbol: string; priceAtPost: number | null; priceNow: number | null; movePct: number | null;
+  vorlauf24h?: number | null; // Kursaenderung in den 24 Std. Handel vor dem Post (nur Notiz, kein Einfluss auf den Score)
+}
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
@@ -30,6 +33,31 @@ export function parseChart(data: any, postTimeSec: number, step: number): { ref:
   return { ref: ref ?? first, now: last ?? (Number.isFinite(meta) ? meta : null) };
 }
 
+/**
+ * Vorlauf: Aenderung vom letzten Kurs 24 Std. vor dem Referenzkurs bis zum Referenzkurs (letzte fertige Kerze vor dem Post).
+ * Bei Posts am Wochenende zaehlen so die letzten 24 Std. vor Handelsschluss.
+ */
+export function parseVorlauf(data: any, postTimeSec: number, step: number): number | null {
+  const r = data?.chart?.result?.[0];
+  if (!r) return null;
+  const ts: number[] = r.timestamp ?? [];
+  const closes: (number | null)[] = r.indicators?.quote?.[0]?.close ?? [];
+  let refIdx = -1;
+  for (let i = 0; i < ts.length; i++) {
+    const c = closes[i];
+    if (c !== null && c !== undefined && Number.isFinite(c) && ts[i] + step <= postTimeSec) refIdx = i;
+  }
+  if (refIdx < 0) return null;
+  const grenze = ts[refIdx] - 86_400;
+  let vorher: number | null = null;
+  for (let i = 0; i < refIdx && ts[i] <= grenze; i++) {
+    const c = closes[i];
+    if (c !== null && c !== undefined && Number.isFinite(c)) vorher = c;
+  }
+  const ref = closes[refIdx] as number;
+  return vorher ? (ref / vorher - 1) * 100 : null;
+}
+
 export interface Fetcher { (url: string, init?: RequestInit): Promise<Response> }
 
 export class Quotes {
@@ -50,9 +78,10 @@ export class Quotes {
 
   async quote(symbol: string, postTime: Date, now = new Date()): Promise<Quote> {
     const p = chartParams(now.getTime() - postTime.getTime());
-    const { ref, now: last } = parseChart(await this.chart(symbol, p), postTime.getTime() / 1000, p.step);
+    const data = await this.chart(symbol, p);
+    const { ref, now: last } = parseChart(data, postTime.getTime() / 1000, p.step);
     const move = ref && last ? (last / ref - 1) * 100 : null;
-    return { symbol, priceAtPost: ref, priceNow: last, movePct: move };
+    return { symbol, priceAtPost: ref, priceNow: last, movePct: move, vorlauf24h: parseVorlauf(data, postTime.getTime() / 1000, p.step) };
   }
 
   async priceNow(symbol: string): Promise<number | null> {

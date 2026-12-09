@@ -50,7 +50,7 @@ function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilt
     quotes: {
       async quote(symbol): Promise<Quote> {
         const now = symbol === "NVDA" ? 99 : 100.5;
-        return { symbol, priceAtPost: 100, priceNow: now, movePct: now - 100 };
+        return { symbol, priceAtPost: 100, priceNow: now, movePct: now - 100, vorlauf24h: 1.5 };
       },
       async priceNow() { return 101; },
     },
@@ -97,8 +97,10 @@ describe("Cloud-Ablauf", () => {
     const kosten = await t.deps.db.prepare("SELECT SUM(cost_eur) AS s, COUNT(*) AS n FROM api_costs").first<any>();
     expect(kosten.n).toBe(6); // 4x Haiku + 2x Sonnet
     expect(kosten.s).toBeGreaterThan(0);
-    const gesendet = await t.deps.db.prepare("SELECT symbol FROM signals WHERE gesendet=1 ORDER BY id").all<any>();
+    const gesendet = await t.deps.db.prepare("SELECT symbol, vorlauf_24h FROM signals WHERE gesendet=1 ORDER BY id").all<any>();
     expect(gesendet.results.map((r) => r.symbol)).toEqual(["NVDA", "SMH"]);
+    expect(gesendet.results.every((r) => r.vorlauf_24h === 1.5)).toBe(true);
+    expect(signale[0]).toContain("24 Std. davor +1,5 %");
 
     // Doppelte Posts im naechsten Abruf werden nicht erneut analysiert
     await t.lauf("2026-12-07T22:08:00Z");

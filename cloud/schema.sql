@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS signals (
   id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL, created_at TEXT NOT NULL,
   symbol TEXT NOT NULL, name TEXT, richtung TEXT NOT NULL, horizont TEXT, art TEXT, themen TEXT,
   konfidenz REAL, score REAL, preis_beim_post REAL, preis_beim_signal REAL,
-  bewegung_seit_post REAL, eingepreist INTEGER, gesendet INTEGER NOT NULL DEFAULT 0
+  bewegung_seit_post REAL, eingepreist INTEGER, gesendet INTEGER NOT NULL DEFAULT 0,
+  vorlauf_24h REAL, warnung_eingepreist INTEGER -- seit 09.12.2026, nur Notizen (bestehende DB: migrations/0001_notizen.sql)
 );
 CREATE INDEX IF NOT EXISTS idx_signals_created ON signals(created_at);
 CREATE TABLE IF NOT EXISTS signal_checks (
