@@ -15,7 +15,7 @@ export interface PapierZeile { gruppe: string; werte: [PapierWert, PapierWert, P
 export interface DashPosition {
   symbol: string; name: string | null; status: string; grund: string | null; eroeffnet_at: string; einstieg: number; stop: number; ziel: number;
   bis: string; geschlossen_at: string | null; ausstieg: number | null; rendite: number | null; ergebnis_eur: number | null;
-  einsatz_eur: number; letzter_kurs: number | null;
+  einsatz_eur: number; letzter_kurs: number | null; gesendet: number;
 }
 export interface Quelle { name: string; ok: string | null; neuester: string | null }
 
@@ -23,7 +23,7 @@ export interface DashDaten {
   letzterLauf: string | null; beobachten: boolean; quellen: Quelle[]; heute: Bilanz; beobachtungen7: number;
   tageslimit: number; monatKosten: number; monatBudget: number; stopProzent: number; zielFaktor: number;
   papier: PapierZeile[]; beobachtungen: DashBeob[]; posts: DashPost[];
-  depot: DepotStand; positionen: DashPosition[];
+  depot: DepotStand; depotAlle: DepotStand; positionen: DashPosition[];
 }
 
 const QUELLEN: [string, string][] = [["truthsocial", "Truth Social"], ["whitehouse", "Weißes Haus"], ["federal_register", "Federal Register"]];
@@ -52,8 +52,8 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
     db.prepare("SELECT COALESCE(SUM(cost_eur),0) AS s FROM api_costs WHERE day>=?").bind(`${t.date.slice(0, 7)}-01`),
     db.prepare("SELECT COUNT(*) AS n FROM signals WHERE gesendet=1 AND created_at>=?").bind(new Date(now.getTime() - 7 * 86_400_000).toISOString()),
     db.prepare("SELECT d.symbol, s.name, d.status, d.grund, d.eroeffnet_at, d.einstieg, d.stop, d.ziel, d.bis, d.geschlossen_at, d.ausstieg,"
-      + " d.rendite, d.ergebnis_eur, d.einsatz_eur, d.letzter_kurs FROM depot d LEFT JOIN signals s ON s.id=d.signal_id"
-      + " ORDER BY d.status='offen' DESC, d.id DESC LIMIT 15"),
+      + " d.rendite, d.ergebnis_eur, d.einsatz_eur, d.letzter_kurs, s.gesendet FROM depot d JOIN signals s ON s.id=d.signal_id"
+      + " WHERE d.status<>'ohne_kurse' ORDER BY d.status='offen' DESC, d.id DESC LIMIT 20"),
   ]) as D1Result<any>[];
 
   const papier = (gruppe: string, r: D1Result<any>): PapierZeile => ({
@@ -86,7 +86,8 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
     ],
     beobachtungen: beob.results as DashBeob[],
     posts: posts.results as DashPost[],
-    depot: await depotStand(db),
+    depot: await depotStand(db, true),
+    depotAlle: await depotStand(db),
     positionen: positionen.results as DashPosition[],
   };
 }
@@ -141,7 +142,7 @@ function positionZeile(p: DashPosition): string {
   const chip = klasse ? `<span class="chip"><span class="${klasse}">${text.slice(0, 1)}</span>${esc(text.slice(1))}</span>` : `<span class="chip">${esc(text)}</span>`;
   const stand = e ? `${euroPm(e.eur)} <span class="neben">(${pct(e.rendite)})</span>` : "–";
   return `<li>
-      <div class="kopfzeile"><b>${esc(p.symbol)}</b>${p.name ? ` <span class="neben">${esc(p.name)}</span>` : ""} ${chip}</div>
+      <div class="kopfzeile"><b>${esc(p.symbol)}</b>${p.name ? ` <span class="neben">${esc(p.name)}</span>` : ""} ${chip}${p.gesendet ? ` <span class="chip">gemeldet</span>` : ""}</div>
       <div class="werte breit">
         <div><span class="neben">Kauf ${zeit(p.eroeffnet_at)}</span><br><span class="zahl">${kurs(p.einstieg, p.einstieg)}</span></div>
         <div><span class="neben">Stop / Ziel</span><br><span class="zahl">${kurs(p.stop, p.einstieg)} / ${kurs(p.ziel, p.einstieg)}</span></div>
@@ -209,11 +210,21 @@ export function renderDashboard(d: DashDaten, now: Date): string {
       ${p.grund ? `<div class="neben">Haiku: ${esc(kurz(String(p.grund), 160))}</div>` : ""}
     </li>`).join("");
 
-  const dp = d.depot;
-  const zeitAus = Math.max(0, dp.geschlossen - dp.stops - dp.ziele);
+  const depotKpis = (titel: string, dp: DepotStand) => {
+    const zeitAus = Math.max(0, dp.geschlossen - dp.stops - dp.ziele);
+    return `<h3>${titel}</h3>
+  <div class="kpis drei">
+    <div class="kpi"><div class="label">Geschlossen</div><div class="wert zahl">${euroPm(dp.summeEur)}</div>
+      <div class="neben">${dp.geschlossen}× · Ziel ${dp.ziele} · Stop ${dp.stops} · Zeit ${zeitAus}</div></div>
+    <div class="kpi"><div class="label">Offen</div><div class="wert zahl">${dp.offen}</div>
+      <div class="neben">${dp.offen ? `jetzt ${euroPm(dp.offenEur)}` : "keine"}</div></div>
+    <div class="kpi"><div class="label">Gesamt</div><div class="wert zahl">${euroPm(dp.summeEur + dp.offenEur)}</div>
+      <div class="neben">nach Gebühren</div></div>
+  </div>`;
+  };
   const depotZeilen = d.positionen.length
     ? d.positionen.map(positionZeile).join("")
-    : `<li class="leer">Noch keine Position. Beim nächsten gemeldeten Wert „steigt“ kauft das Depot virtuell für ${euro(DEPOT.einsatzEur, 0)}.</li>`;
+    : `<li class="leer">Noch keine Position. Beim nächsten Wert „steigt“ von Sonnet kauft das Depot virtuell für ${euro(DEPOT.einsatzEur, 0)}.</li>`;
 
   const papierZeilen = d.papier.map((z, i) => `<tr${i >= 2 ? ' class="unter"' : ""}><td>${esc(z.gruppe)}</td>${z.werte.map(papierZelle).join("")}</tr>`).join("");
 
@@ -276,7 +287,8 @@ a:hover{text-decoration-color:var(--ink2)}
 .werte{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;font-size:14px}
 .zahl{font-variant-numeric:tabular-nums}
 .wert-block{display:grid;gap:6px;padding:8px 0 0 12px;border-left:2px solid var(--grid)}
-.kpis.drei{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+.kpis.drei{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:16px}
+.karte h3{font-size:13px;font-weight:500;color:var(--ink2);margin:0 0 6px}
 .kpis.drei .wert{font-size:20px;white-space:nowrap}
 .werte.breit{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .liste.depot{border-top:1px solid var(--grid);padding-top:12px}
@@ -320,18 +332,13 @@ a:hover{text-decoration-color:var(--ink2)}
 
 <section class="karte" aria-label="Papier-Depot">
   <h2>Papier-Depot</h2>
-  <div class="kpis drei">
-    <div class="kpi"><div class="label">Geschlossen</div><div class="wert zahl">${euroPm(dp.summeEur)}</div>
-      <div class="neben">${dp.geschlossen}× · Ziel ${dp.ziele} · Stop ${dp.stops} · Zeit ${zeitAus}</div></div>
-    <div class="kpi"><div class="label">Offen</div><div class="wert zahl">${dp.offen}</div>
-      <div class="neben">${dp.offen ? `jetzt ${euroPm(dp.offenEur)}` : "keine"}</div></div>
-    <div class="kpi"><div class="label">Gesamt</div><div class="wert zahl">${euroPm(dp.summeEur + dp.offenEur)}</div>
-      <div class="neben">nach Gebühren</div></div>
-  </div>
+  ${depotKpis(d.beobachten ? "Gemeldete Werte (Score ab 60)" : "Gesendete Signale (Score ab 60)", d.depot)}
+  ${depotKpis("Schatten-Depot: alle Sonnet-Werte", d.depotAlle)}
   <ul class="liste depot">${depotZeilen}</ul>
-  <p class="hinweis">Kein echtes Geld. Je gemeldetem Wert „steigt“ ein virtueller Kauf für ${euro(DEPOT.einsatzEur, 0)} zum Kurs bei der Meldung,
-    Stop −${deNum(d.stopProzent, 1)} %, Ziel +${deNum(d.stopProzent * d.zielFaktor, 1)} %, sonst Verkauf nach der Haltedauer (Stunden 4 Std., 1 Tag, mehrere Tage 3 Tage, Wochen 5 Tage).
-    Pro Order ${euro(DEPOT.gebuehrProOrderEur, 0)} Gebühr und ${deNum(DEPOT.spreadProzent, 1)} % Spread, wie im Backtest. „Fällt“ wird nicht gehandelt (dafür bräuchte es Hebelprodukte).</p>
+  <p class="hinweis">Kein echtes Geld. Für jeden Wert „steigt“, den Sonnet nennt, ein virtueller Kauf für ${euro(DEPOT.einsatzEur, 0)} zum Kurs bei der Analyse,
+    auch unter Score 60 (Schatten-Depot, ohne Telegram). Stop −${deNum(d.stopProzent, 1)} %, Ziel +${deNum(d.stopProzent * d.zielFaktor, 1)} %, sonst Verkauf nach der Haltedauer
+    (Stunden 4 Std., 1 Tag, mehrere Tage 3 Tage, Wochen 5 Tage). Pro Order ${euro(DEPOT.gebuehrProOrderEur, 0)} Gebühr und ${deNum(DEPOT.spreadProzent, 1)} % Spread, wie im Backtest.
+    „Fällt“ wird nicht gehandelt (dafür bräuchte es Hebelprodukte). Werte ohne Kurse bei Yahoo werden aussortiert.</p>
 </section>
 
 <section class="karte" aria-label="Beobachtungen">

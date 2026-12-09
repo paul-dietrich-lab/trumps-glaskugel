@@ -1,4 +1,5 @@
-// Papier-Depot: virtueller Kauf je gemeldeter Beobachtung "steigt", gleiche Regeln wie die Test-Strategie im Backtest.
+// Papier-Depot: virtueller Kauf je von Sonnet genanntem Wert "steigt", gleiche Regeln wie die Test-Strategie im Backtest.
+// Ausgewertet wird getrennt: gemeldete Werte (Score ab 60, per Telegram) und alle Werte (Schatten-Depot).
 // Kein echtes Geld, keine Orders. "faellt" wird nicht gehandelt (Leerverkauf nur mit Hebelprodukt, gesperrt).
 
 export const DEPOT = { einsatzEur: 1000, gebuehrProOrderEur: 5, spreadProzent: 0.1 };
@@ -12,8 +13,12 @@ export interface Position {
 
 export interface Verlauf { t: number[]; c: number[]; step: number } // Kerzenbeginn (Sekunden), Schlusskurs, Kerzenlaenge
 
+/** Ohne einen einzigen Kurs so lange nach Ablauf der Haltedauer: Wert aussortieren (z. B. Symbol bei Yahoo unbekannt). */
+export const OHNE_KURSE_NACH_STD = 72;
+
 export type Pruefung =
   | { status: "offen"; letzter: number | null }
+  | { status: "ohne_kurse" }
   | { status: "geschlossen"; grund: "stop" | "ziel" | "zeit"; ausstieg: number; zeitpunkt: string; rendite: number; ergebnisEur: number };
 
 /** Ergebnis in Euro nach Spread und zwei Orders (Kauf und Verkauf). */
@@ -24,9 +29,10 @@ export function ergebnisEur(einsatz: number, renditeProzent: number): number {
 /**
  * Geht die Kerzen nach dem Einstieg der Reihe nach durch (Schlusskurse, wie im Backtest):
  * zuerst Stop oder Ziel erreicht, sonst Verkauf zur ersten Kerze, die nach Ende der Haltedauer endet.
- * Fehlen Kurse bis dahin (Boerse zu), bleibt die Position offen.
+ * Fehlen Kurse bis dahin (Boerse zu), bleibt die Position offen; ganz ohne Kurse wird sie spaeter aussortiert.
  */
-export function pruefe(p: Position, v: Verlauf, jetzt: Date): Pruefung {
+export function pruefe(p: Position, v: Verlauf | null, jetzt: Date): Pruefung {
+  v ??= { t: [], c: [], step: 300 };
   const start = Date.parse(p.eroeffnet_at) / 1000;
   const bis = Date.parse(p.bis) / 1000;
   let letzter: number | null = null;
@@ -44,6 +50,7 @@ export function pruefe(p: Position, v: Verlauf, jetzt: Date): Pruefung {
     if (c >= p.ziel) return zu("ziel");
     if (ende >= bis) return zu("zeit");
   }
+  if (letzter === null && jetzt.getTime() / 1000 > bis + OHNE_KURSE_NACH_STD * 3600) return { status: "ohne_kurse" };
   return { status: "offen", letzter };
 }
 

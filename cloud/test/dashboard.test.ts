@@ -26,6 +26,8 @@ async function befuellt() {
       preis_beim_signal: 20, bewegung_seit_post: 0, eingepreist: false, vorlauf_24h: -0.5, warnung_eingepreist: false },
     { symbol: "EWC", name: "Kanada", richtung: "faellt", horizont: "1_tag", konfidenz: 0.4, score: 40, preis_beim_post: 30,
       preis_beim_signal: 30, bewegung_seit_post: 0, eingepreist: false },
+    { symbol: "NUE", name: "Nucor", richtung: "steigt", horizont: "1_tag", konfidenz: 0.45, score: 50, preis_beim_post: 50,
+      preis_beim_signal: 50, bewegung_seit_post: 0, eingepreist: false },
   ]);
   await markSent(db, [ids[0], ids[1]]);
   const chk = (i: number, h: number, r: number) =>
@@ -34,7 +36,10 @@ async function befuellt() {
   // Papier-Depot: X offen (letzter Kurs 10,5), AA am Stop verkauft
   await oeffnePosition(db, ids[0], neuePosition("X", 10, new Date("2026-12-09T15:03:00Z"), "1_tag", 4, 2));
   await oeffnePosition(db, ids[1], neuePosition("AA", 20, new Date("2026-12-08T15:03:00Z"), "1_tag", 4, 2));
+  await oeffnePosition(db, ids[3], neuePosition("NUE", 50, new Date("2026-12-08T15:03:00Z"), "1_tag", 4, 2)); // nur Schatten-Depot
   await aktualisierePosition(db, 1, NOW, { status: "offen", letzter: 10.5 });
+  await aktualisierePosition(db, 3, NOW, { status: "geschlossen", grund: "ziel", ausstieg: 54.5, zeitpunkt: "2026-12-08T20:00:00Z",
+    rendite: 9, ergebnisEur: 79 });
   await aktualisierePosition(db, 2, NOW, { status: "geschlossen", grund: "stop", ausstieg: 19.2, zeitpunkt: "2026-12-08T18:00:00Z",
     rendite: -4, ergebnisEur: -51 });
   await setState(db, "letzter_lauf", "2026-12-09T17:58:00Z");
@@ -62,7 +67,8 @@ describe("Dashboard", () => {
     expect(d.beobachtungen7).toBe(2);
     expect(d.depot).toMatchObject({ offen: 1, geschlossen: 1, summeEur: -51, stops: 1, ziele: 0 });
     expect(d.depot.offenEur).toBeCloseTo(1000 * (5 - 0.1) / 100 - 10); // +39 EUR nach Spread und Gebuehren
-    expect(d.positionen.map((p) => [p.symbol, p.status])).toEqual([["X", "offen"], ["AA", "geschlossen"]]);
+    expect(d.depotAlle).toMatchObject({ offen: 1, geschlossen: 2, summeEur: 28, stops: 1, ziele: 1 });
+    expect(d.positionen.map((p) => [p.symbol, p.status, p.gesendet])).toEqual([["X", "offen", 1], ["NUE", "geschlossen", 0], ["AA", "geschlossen", 1]]);
   });
 
   it("zeigt die Seite sicher und verstaendlich an", async () => {
@@ -84,7 +90,10 @@ describe("Dashboard", () => {
     expect(html).toContain("Papier-Depot");
     expect(html).toContain("−51,00\u00a0€"); // geschlossen
     expect(html).toContain("+39,00\u00a0€"); // offen, Stand jetzt
-    expect(html).toContain("−12,00\u00a0€"); // gesamt
+    expect(html).toContain("−12,00\u00a0€"); // gesamt, gemeldet
+    expect(html).toContain("Schatten-Depot: alle Sonnet-Werte");
+    expect(html).toContain("+67,00\u00a0€"); // gesamt, alle Werte
+    expect(html).toContain('<span class="chip">gemeldet</span>');
     expect(html).toContain("✗</span> Stop ausgelöst");
     expect(html).toContain("Stop −4,0 %, Ziel +8,0 %");
     expect(html).toContain("9,60 / 10,80"); // Stop / Ziel von X

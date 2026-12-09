@@ -22,7 +22,9 @@ const CFG: Cfg = { tageslimitEur: 0.15, usdZuEur: 0.86, minScore: 60, minKonfide
   zielFaktor: 2, maxProLauf: 3, nachbewertungStunden: [1, 24, 120], tagesbilanz: true, sonnetAbScore: 40,
   beobachten: false };
 
-function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilterFehler?: boolean; haikuLehntAb?: string } = {}) {
+function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilterFehler?: boolean; haikuLehntAb?: string;
+  analysen?: Record<string, Analyse> } = {}) {
+  const AN = { ...ANALYSEN, ...opts.analysen };
   const sent: string[] = [];
   const calls: string[] = [];
   let clock = new Date("2026-12-07T22:02:00Z");
@@ -42,11 +44,11 @@ function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilt
         if (item.externalId === opts.haikuLehntAb) return { result: null, usage: u };
         if (item.text.includes("Football")) return { result: { marktrelevant: false, grund: "Sport", themen: [], art: "meinung",
           neu: true, instrumente: [], hauptrisiko: "", begruendung: "" }, usage: u };
-        return { result: { ...ANALYSEN[item.externalId], marktrelevant: true, grund: "test" }, usage: u };
+        return { result: { ...AN[item.externalId], marktrelevant: true, grund: "test" }, usage: u };
       },
       async analyse(item, context) {
         calls.push(`analyse ${item.externalId} ctx=${context.split("\n").length}`);
-        return { result: ANALYSEN[item.externalId], usage: usage("claude-sonnet-5-5") };
+        return { result: AN[item.externalId], usage: usage("claude-sonnet-5-5") };
       },
     },
     quotes: {
@@ -230,32 +232,53 @@ describe("Cloud-Ablauf", () => {
     expect(b[0]).toContain("Papier-Bilanz (gemeldete Werte, nach 1 Tag): 1 von 2 richtig");
   });
 
-  it("kauft im Papier-Depot virtuell und verkauft am Ziel", async () => {
-    const t = setup({ cfg: { beobachten: true } });
+  it("kauft im Papier-Depot virtuell, auch unter Score 60, und verkauft an Ziel und Stop", async () => {
+    // 1002 nennt zusaetzlich Intel mit geringer Konfidenz: nicht gemeldet, aber im Schatten-Depot
+    const mitIntel = { ...ANALYSEN["1002"], instrumente: [...ANALYSEN["1002"].instrumente,
+      INS({ name: "Intel", yahoo_symbol: "INTC", richtung: "steigt", konfidenz: 0.4 }) as any] };
+    const t = setup({ cfg: { beobachten: true }, analysen: { "1002": mitIntel } });
     await t.lauf();
     t.useFeed();
-    await t.lauf("2026-12-07T22:04:00Z"); // 1001 NVDA faellt, 1002 SMH steigt
+    await t.lauf("2026-12-07T22:04:00Z"); // 1001 NVDA faellt, 1002 SMH und INTC steigen
     await t.lauf("2026-12-07T22:06:00Z");
-    const depot = await t.deps.db.prepare("SELECT symbol, einstieg, stop, ziel, einsatz_eur, eroeffnet_at, bis, status FROM depot").all<any>();
-    expect(depot.results).toEqual([{ symbol: "SMH", einstieg: 100.5, stop: expect.closeTo(96.48, 5), ziel: expect.closeTo(108.54, 5),
-      einsatz_eur: 1000, eroeffnet_at: "2026-12-07T22:04:00.000Z", bis: "2026-12-08T22:04:00.000Z", status: "offen" }]); // "faellt" nicht
+    expect(t.sent.slice(1).join("\n")).not.toContain("INTC");
+    const depot = await t.deps.db.prepare("SELECT d.symbol, d.einstieg, d.stop, d.ziel, d.einsatz_eur, d.eroeffnet_at, d.bis, d.status, s.gesendet"
+      + " FROM depot d JOIN signals s ON s.id=d.signal_id ORDER BY d.id").all<any>();
+    expect(depot.results).toEqual([
+      { symbol: "SMH", einstieg: 100.5, stop: expect.closeTo(96.48, 5), ziel: expect.closeTo(108.54, 5), einsatz_eur: 1000,
+        eroeffnet_at: "2026-12-07T22:04:00.000Z", bis: "2026-12-08T22:04:00.000Z", status: "offen", gesendet: 1 },
+      expect.objectContaining({ symbol: "INTC", einstieg: 100.5, status: "offen", gesendet: 0 }),
+    ]); // "faellt" (NVDA) nicht
 
-    // Minute 8: Kurse seit dem Kauf pruefen; erst noch unter dem Ziel
-    t.kerzen.verlauf = () => ({ t: [Date.parse("2026-12-07T22:05:00Z") / 1000], c: [104], step: 300 });
-    expect(await t.lauf("2026-12-07T22:08:00Z")).toContain("Depot: 1 geprueft, 0 geschlossen");
-    expect(await t.deps.db.prepare("SELECT letzter_kurs FROM depot").first<number>("letzter_kurs")).toBe(104);
-    t.kerzen.verlauf = () => ({ t: [Date.parse("2026-12-07T22:05:00Z") / 1000, Date.parse("2026-12-07T22:10:00Z") / 1000], c: [104, 109], step: 300 });
+    // Minute 8: Kurse seit dem Kauf pruefen; erst noch zwischen Stop und Ziel
+    const ab = Date.parse("2026-12-07T22:05:00Z") / 1000;
+    t.kerzen.verlauf = () => ({ t: [ab], c: [104], step: 300 });
+    expect(await t.lauf("2026-12-07T22:08:00Z")).toContain("Depot: 2 geprueft, 0 geschlossen");
+    expect(await t.deps.db.prepare("SELECT letzter_kurs FROM depot WHERE symbol='SMH'").first<number>("letzter_kurs")).toBe(104);
+    t.kerzen.verlauf = (symbol) => ({ t: [ab, ab + 300], c: symbol === "SMH" ? [104, 109] : [99, 96], step: 300 });
     await t.lauf("2026-12-07T22:10:00Z"); // keine Depot-Minute
-    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(1);
-    expect(await t.lauf("2026-12-07T22:18:00Z")).toContain("Depot: 1 geprueft, 1 geschlossen");
-    const zu = await t.deps.db.prepare("SELECT status, grund, ausstieg, geschlossen_at, rendite, ergebnis_eur FROM depot").first<any>();
-    expect(zu).toMatchObject({ status: "geschlossen", grund: "ziel", ausstieg: 109, geschlossen_at: "2026-12-07T22:15:00.000Z" });
-    expect(zu.ergebnis_eur).toBeCloseTo(1000 * ((109 / 100.5 - 1) * 100 - 0.1) / 100 - 10, 6); // etwa +73,58 EUR
+    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(2);
+    expect(await t.lauf("2026-12-07T22:18:00Z")).toContain("Depot: 2 geprueft, 2 geschlossen");
+    const zu = await t.deps.db.prepare("SELECT symbol, status, grund, ausstieg, geschlossen_at, ergebnis_eur FROM depot ORDER BY id").all<any>();
+    expect(zu.results[0]).toMatchObject({ symbol: "SMH", status: "geschlossen", grund: "ziel", ausstieg: 109, geschlossen_at: "2026-12-07T22:15:00.000Z" });
+    expect(zu.results[0].ergebnis_eur).toBeCloseTo(1000 * ((109 / 100.5 - 1) * 100 - 0.1) / 100 - 10, 6); // etwa +73,58 EUR
+    expect(zu.results[1]).toMatchObject({ symbol: "INTC", status: "geschlossen", grund: "stop", ausstieg: 96 }); // etwa -55,78 EUR
     await t.lauf("2026-12-07T22:28:00Z");
-    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(2); // geschlossene Positionen nicht mehr abrufen
+    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(4); // geschlossene Positionen nicht mehr abrufen
 
     await t.lauf("2026-12-08T21:00:00Z"); // 22:00 Berlin
     const b = t.sent.filter((s) => s.includes("Tagesbilanz"));
-    expect(b[0]).toContain("Papier-Depot (je 1.000 € virtuell): 1 geschlossen, Ergebnis +73,58 €");
+    expect(b[0]).toContain("📒 Papier-Depot (je 1.000 € virtuell)\nGemeldet: 1 geschlossen +73,58 €\nAlle Sonnet-Werte: 2 geschlossen +17,80 €");
+  });
+
+  it("sortiert Werte ohne Kurse nach Ablauf aus", async () => {
+    const t = setup({ cfg: { beobachten: true } });
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    await t.lauf("2026-12-08T22:08:00Z"); // Haltedauer vorbei, aber noch keine 3 Tage danach
+    expect(await t.deps.db.prepare("SELECT status FROM depot").first<string>("status")).toBe("offen");
+    expect(await t.lauf("2026-12-11T22:08:00Z")).toContain("Depot: 1 geprueft, 1 geschlossen");
+    expect(await t.deps.db.prepare("SELECT status FROM depot").first<string>("status")).toBe("ohne_kurse");
   });
 });

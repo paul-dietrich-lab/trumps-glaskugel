@@ -217,16 +217,16 @@ export class Lauf {
       vorlauf_24h: z.vorlauf ?? null, warnung_eingepreist: warntEingepreist(a.hauptrisiko),
     })));
     zeilen.forEach((z, k) => (z.id = ids[k]));
+    // Papier-Depot: virtueller Kauf je Wert "steigt", auch unter Score 60 (Schatten-Depot). Kein echtes Geld.
+    for (const z of zeilen) {
+      if (z.richtung !== "steigt" || !z.preis) continue;
+      await db.oeffnePosition(DB, z.id!, neuePosition(z.symbol, z.preis, this.now(), z.horizont, cfg.stopProzent, cfg.zielFaktor));
+    }
 
     const gute = zeilen.filter((z) => z.score >= cfg.minScore && z.konfidenz >= cfg.minKonfidenz).sort((x, y) => y.score - x.score);
     if (!gute.length) return "unter_schwelle";
     if (await this.send(formatSignal(item, a, gute, marketStatus(this.now()), cfg.beobachten))) {
       await db.markSent(DB, gute.map((z) => z.id!));
-      // Papier-Depot: virtueller Kauf je gemeldetem Wert "steigt" (kein echtes Geld)
-      for (const z of gute) {
-        if (z.richtung !== "steigt" || !z.preis) continue;
-        await db.oeffnePosition(DB, z.id!, neuePosition(z.symbol, z.preis, this.now(), z.horizont, cfg.stopProzent, cfg.zielFaktor));
-      }
       await db.logLatency(DB, row.id, "post_bis_nachricht", this.now().getTime() - postZeit.getTime(), this.now());
       return "signal";
     }
@@ -264,9 +264,9 @@ export class Lauf {
       } catch (e) {
         this.log.push(`Depot ${p.symbol}: Kurse nicht abrufbar (${(e as Error).message})`);
       }
-      const e = v ? pruefe(p, v, this.now()) : { status: "offen" as const, letzter: null };
+      const e = pruefe(p, v, this.now());
       await db.aktualisierePosition(DB, p.id, this.now(), e);
-      if (e.status === "geschlossen") zu++;
+      if (e.status !== "offen") zu++;
     }
     if (offen.length) this.log.push(`Depot: ${offen.length} geprueft, ${zu} geschlossen`);
     return zu;
@@ -284,10 +284,12 @@ export class Lauf {
     const b = await db.tagesBilanz(this.d.db, db.iso(mitternacht), t.date);
     const p = await db.papierBilanz(this.d.db, 24);
     const papier = p.n ? `\nPapier-Bilanz (gemeldete Werte, nach 1 Tag): ${p.treffer} von ${p.n} richtig · Ø ${dePct(p.schnitt)}` : "";
-    const d = await db.depotStand(this.d.db);
-    const depot = d.offen + d.geschlossen
-      ? `\nPapier-Depot (je 1.000 € virtuell): ${d.geschlossen} geschlossen, Ergebnis ${deEuro(d.summeEur)}`
-        + (d.offen ? ` · ${d.offen} offen, aktuell ${deEuro(d.offenEur)}` : "")
+    const depotZeile = (name: string, d: db.DepotStand) => `\n${name}: ${d.geschlossen} geschlossen ${deEuro(d.summeEur)}`
+      + (d.offen ? ` · ${d.offen} offen ${deEuro(d.offenEur)}` : "");
+    const alle = await db.depotStand(this.d.db);
+    const depot = alle.offen + alle.geschlossen
+      ? `\n📒 Papier-Depot (je 1.000 € virtuell)${depotZeile(this.d.cfg.beobachten ? "Gemeldet" : "Gesendet", await db.depotStand(this.d.db, true))}`
+        + depotZeile("Alle Sonnet-Werte", alle)
       : "";
     await this.send(`🌙 <b>Tagesbilanz</b> ${t.ddmm}\nNeue Einträge: ${b.eintraege} · marktrelevant: ${b.relevant} · genau geprüft: ${b.sonnet}\n`
       + `${this.d.cfg.beobachten ? "Beobachtungen" : "Signale"}: ${b.signale} (davon gesendet: ${b.gesendet})\nClaude-Kosten heute: ${deNum(b.kosten, 3)} € von ${deNum(this.d.cfg.tageslimitEur)} €${papier}${depot}`);

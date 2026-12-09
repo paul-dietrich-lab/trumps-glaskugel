@@ -150,6 +150,8 @@ export async function offenePositionen(db: D1Database, limit: number): Promise<P
 export async function aktualisierePosition(db: D1Database, id: number, now: Date, e: Pruefung): Promise<void> {
   if (e.status === "offen") {
     await db.prepare("UPDATE depot SET letzter_kurs=COALESCE(?,letzter_kurs), geprueft_at=? WHERE id=?").bind(e.letzter, iso(now), id).run();
+  } else if (e.status === "ohne_kurse") {
+    await db.prepare("UPDATE depot SET status='ohne_kurse', geschlossen_at=?, geprueft_at=? WHERE id=?").bind(iso(now), iso(now), id).run();
   } else {
     await db.prepare("UPDATE depot SET status='geschlossen', geschlossen_at=?, ausstieg=?, grund=?, rendite=?, ergebnis_eur=?,"
       + " letzter_kurs=?, geprueft_at=? WHERE id=?").bind(e.zeitpunkt, e.ausstieg, e.grund, e.rendite, e.ergebnisEur, e.ausstieg, iso(now), id).run();
@@ -158,14 +160,16 @@ export async function aktualisierePosition(db: D1Database, id: number, now: Date
 
 export interface DepotStand { offen: number; geschlossen: number; summeEur: number; stops: number; ziele: number; offenEur: number }
 
-export async function depotStand(db: D1Database): Promise<DepotStand> {
+/** Stand des Depots: nur gemeldete Werte oder alle (Schatten-Depot). Aussortierte Werte ohne Kurse zaehlen nicht. */
+export async function depotStand(db: D1Database, nurGemeldet = false): Promise<DepotStand> {
   const r = await db.prepare("SELECT"
-    + " COALESCE(SUM(status='offen'),0) AS offen, COALESCE(SUM(status='geschlossen'),0) AS geschlossen,"
-    + " COALESCE(SUM(CASE WHEN status='geschlossen' THEN ergebnis_eur END),0) AS summeEur,"
-    + " COALESCE(SUM(grund='stop'),0) AS stops, COALESCE(SUM(grund='ziel'),0) AS ziele,"
-    + " COALESCE(SUM(CASE WHEN status='offen' AND letzter_kurs IS NOT NULL"
-    + "   THEN einsatz_eur*((letzter_kurs/einstieg-1)*100-?)/100-?*2 END),0) AS offenEur FROM depot")
-    .bind(DEPOT.spreadProzent, DEPOT.gebuehrProOrderEur).first<DepotStand>();
+    + " COALESCE(SUM(d.status='offen'),0) AS offen, COALESCE(SUM(d.status='geschlossen'),0) AS geschlossen,"
+    + " COALESCE(SUM(CASE WHEN d.status='geschlossen' THEN d.ergebnis_eur END),0) AS summeEur,"
+    + " COALESCE(SUM(d.grund='stop'),0) AS stops, COALESCE(SUM(d.grund='ziel'),0) AS ziele,"
+    + " COALESCE(SUM(CASE WHEN d.status='offen' AND d.letzter_kurs IS NOT NULL"
+    + "   THEN d.einsatz_eur*((d.letzter_kurs/d.einstieg-1)*100-?)/100-?*2 END),0) AS offenEur"
+    + " FROM depot d JOIN signals s ON s.id=d.signal_id WHERE (?=0 OR s.gesendet=1)")
+    .bind(DEPOT.spreadProzent, DEPOT.gebuehrProOrderEur, nurGemeldet ? 1 : 0).first<DepotStand>();
   return { offen: 0, geschlossen: 0, summeEur: 0, stops: 0, ziele: 0, offenEur: 0, ...(r ?? {}) };
 }
 

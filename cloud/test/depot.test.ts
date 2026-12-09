@@ -60,7 +60,9 @@ describe("Papier-Depot", () => {
     expect(e).toEqual({ status: "offen", letzter: 100.7 });
   });
 
-  it("bleibt ohne Kurse offen", () => {
+  it("bleibt ohne Kurse offen und sortiert erst 3 Tage nach Ablauf aus", () => {
     expect(pruefe(pos(), { t: [], c: [], step: 300 }, new Date("2026-12-07T16:00:00Z"))).toEqual({ status: "offen", letzter: null });
+    expect(pruefe(pos(), null, new Date("2026-12-11T14:00:00Z"))).toEqual({ status: "offen", letzter: null });
+    expect(pruefe(pos(), null, new Date("2026-12-11T16:00:00Z"))).toEqual({ status: "ohne_kurse" });
   });
 });
