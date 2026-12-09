@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Mittwoch, 09.12.2026, 8:30 Uhr (Backtest und Einzelanalyse fertig, Beobachten-Modus live). Nächste Sitzung: Mittwoch ab 20 Uhr.
+Stand: Mittwoch, 09.12.2026, 8:30 Uhr (Backtest und Einzelanalyse fertig, Beobachten-Modus und Notizen live). Nächste Sitzung: Mittwoch ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -63,8 +63,8 @@ Frage an Paul (Karte im Thread): Live-Signale nur noch als "Beobachten" ohne Kau
 
 ## Nächste Schritte (wenn der PC an ist)
 
-1. Nur als Notiz (ohne Score-Einfluss) je Signal mitschreiben: Kurslauf 24 Std. vor dem Post, und ob Sonnets Hauptrisiko „eingepreist“ nennt. In Telegram anzeigen und für die spätere Auswertung speichern.
-2. `bericht.md` und `signale_einzeln.md` vom PC in die Projektdateien kopieren (Ordner-Werkzeuge, kein Remote Control nötig)
+1. Erledigt 09.12. 8:30: Notizen je Beobachtung live (Vorlauf 24 Std., Sonnets Eingepreist-Warnung; Spalten `vorlauf_24h`, `warnung_eingepreist`, Migration auf D1 angewendet). Berichte in den Projektdateien unter `backtest/`.
+2. Nach einigen Wochen: Papier-Bilanz getrennt nach Warnung ja/nein und Vorlauf groß/klein auswerten.
 3. Papier-Trading (Phase 3) als Vorwärtstest: jedes Live-Signal mitschreiben und nach 1 Std./1 Tag/5 Tagen auswerten; danach Dashboard
 
 ## Offene Punkte
