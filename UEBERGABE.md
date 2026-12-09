@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Mittwoch, 09.12.2026, 8 Uhr (Backtest fertig). Nächste Sitzung: Mittwoch ab 20 Uhr.
+Stand: Mittwoch, 09.12.2026, 8:30 Uhr (Backtest und Einzelanalyse fertig, Beobachten-Modus live). Nächste Sitzung: Mittwoch ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -39,6 +39,21 @@ Lesart: kein Vorteil erkennbar. Ältere Zeiträume sind nicht sauber testbar (Mo
 
 Frage an Paul (Karte im Thread): Live-Signale nur noch als "Beobachten" ohne Kaufvorschlag (empfohlen), weiter wie bisher, oder pausieren?
 
+## Einzelanalyse der 11 Signale (09.12. morgens, Datei auf dem PC: `cloud/.backtest/signale_einzeln.md`)
+
+- 11 Signale = 6 Ereignisse (je Post zwei fast gleiche Werte: Brent/WTI, GM/Ford, USD/CAD/TSX). Nach Posts: 1 klar richtig (US-Angriffe bei Hormus, 01.09., Börse offen), 1 gemischt (Kanada-Zölle ausgesetzt), 4 falsch nach 1 Tag.
+- Gründe: Nachricht nicht neu/erwartet (Sable-Pipeline, E-Auto-Vorgaben), Öl vorher schon 3,6–6,5 % gelaufen (Iran 08.07.), Richtung falsch (Energie-Waffenruhe Russland–Ukraine, Öl stieg trotzdem).
+- Sonnet nannte bei allen 11 „schon eingepreist“ als Hauptrisiko; der Score berücksichtigt das nicht. 6 von 11 genau Score 60.
+- Eingepreist-Prüfung misst nur Post → Einstieg, nicht den Lauf davor.
+- 9 von 11 bei geschlossener US-Börse; die 2 bei offener Börse waren Treffer (zu wenig Fälle; in den 225 Sonnet-Werten kein Unterschied: 45 % vs. 47 %).
+- Umfeld: S&P 01.07.→01.12. −1,1 %, WTI 68 → 104 $ (+50 %): „Öl steigt“ lag im Trend.
+- Untergruppen: keine belastbar besser (~40 Vergleiche). Sonnet „fällt“ nach 5 Tagen nur 32 % (23–44 %, 77 Werte/31 Posts), Sonnet-Aktien nach 5 Tagen 38 %. Horizont „Stunden“ nach 1 Std. 61 % (48–73 %), nach 1 Tag 46 %.
+- Fazit: keine neue Regel ableiten (Überanpassung bei 6 Ereignissen). Stattdessen live mitschreiben.
+
+## Beobachten-Modus (live seit 09.12., 8:09 Uhr)
+
+`MODUS = "beobachten"` in `wrangler.toml`: Telegram „👀 Beobachtung · kein Kaufsignal“ ohne Einstieg/Stop/Ziel. Alle Werte werden nach 1 Std./1 Tag/5 Tagen geprüft; Tagesbilanz zeigt die Papier-Bilanz (gesendete Werte, nach 1 Tag).
+
 ## Wo was liegt
 
 - GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
@@ -48,8 +63,8 @@ Frage an Paul (Karte im Thread): Live-Signale nur noch als "Beobachten" ohne Kau
 
 ## Nächste Schritte (wenn der PC an ist)
 
-1. Pauls Entscheidung zu den Live-Signalen umsetzen (Beobachten/weiter/pausieren), auf `main` pushen
-2. Die 11 Fehlsignale einzeln ansehen (Zeitpunkt, schon eingepreist, falsches Instrument); dafür `bericht.json` vom PC holen
+1. Nur als Notiz (ohne Score-Einfluss) je Signal mitschreiben: Kurslauf 24 Std. vor dem Post, und ob Sonnets Hauptrisiko „eingepreist“ nennt. In Telegram anzeigen und für die spätere Auswertung speichern.
+2. `bericht.md` und `signale_einzeln.md` vom PC in die Projektdateien kopieren (Ordner-Werkzeuge, kein Remote Control nötig)
 3. Papier-Trading (Phase 3) als Vorwärtstest: jedes Live-Signal mitschreiben und nach 1 Std./1 Tag/5 Tagen auswerten; danach Dashboard
 
 ## Offene Punkte
@@ -61,6 +76,6 @@ Frage an Paul (Karte im Thread): Live-Signale nur noch als "Beobachten" ohne Kau
 
 ## Fragen an Paul
 
-1. Live-Signale: nur Beobachten ohne Kaufvorschlag (empfohlen), weiter wie bisher, oder pausieren?
+Keine offenen. Beschlossen am 09.12.: Live-Signale nur als Beobachtung (Paul: „okay mach das so“).
 
 Erledigt in der Nacht: Bild-Korrektur und Emoji-Korrektur live (automatischer Build über GitHub), Backtest komplett für 1,41 €.
