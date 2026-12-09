@@ -68,6 +68,7 @@ export default {
       const budget = Number(env.MONATSBUDGET_EUR ?? 5);
       const daten = await ladeDashboard(env.DB, new Date(), {
         beobachten: cfg.beobachten, tageslimit: cfg.tageslimitEur, monatBudget: Number.isFinite(budget) ? budget : 5,
+        stopProzent: cfg.stopProzent, zielFaktor: cfg.zielFaktor,
       });
       return new Response(renderDashboard(daten, new Date()), {
         headers: {

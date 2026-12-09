@@ -1,6 +1,7 @@
 // Ende-zu-Ende mit erfundenen Posts, Schein-Claude, Schein-Kursen und echter SQL-Datenbank (kein Netz, keine Kosten).
 import { describe, expect, it } from "vitest";
 import type { Analyse, Usage } from "../src/claude";
+import type { Verlauf } from "../src/depot";
 import type { Quote } from "../src/market";
 import { Lauf, type Cfg, type Deps } from "../src/pipeline";
 import { parseTruthFeed, type Item } from "../src/sources";
@@ -30,6 +31,7 @@ function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilt
   const frisch = async () => parseTruthFeed(readFixture("truth_feed.xml"))
     .map((it, k, all) => ({ ...it, publishedAt: new Date(clock.getTime() - (all.length - k) * 10 * 60_000).toISOString() }));
   let feed: () => Promise<Item[]> = async () => [];
+  const kerzen: { verlauf: (symbol: string, seit: Date) => Verlauf | null } = { verlauf: () => null };
   const deps: Deps = {
     db: makeD1(),
     claude: {
@@ -53,6 +55,7 @@ function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilt
         return { symbol, priceAtPost: 100, priceNow: now, movePct: now - 100, vorlauf24h: 1.5 };
       },
       async priceNow() { return 101; },
+      async verlauf(symbol, seit) { calls.push(`verlauf ${symbol}`); return kerzen.verlauf(symbol, seit); },
     },
     telegram: { async send(t) { sent.push(t); return true; } },
     sources: { truthsocial: () => feed(), whitehouse: async () => [], federal_register: async () => [] },
@@ -65,7 +68,7 @@ function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilt
   };
   const status = async () => Object.fromEntries((await deps.db.prepare("SELECT external_id, status FROM items").all<any>())
     .results.map((r) => [r.external_id, r.status]));
-  return { deps, sent, calls, lauf, status, useFeed: (f?: () => Promise<Item[]>) => (feed = f ?? frisch) };
+  return { deps, sent, calls, lauf, status, kerzen, useFeed: (f?: () => Promise<Item[]>) => (feed = f ?? frisch) };
 }
 
 describe("Cloud-Ablauf", () => {
@@ -225,5 +228,34 @@ describe("Cloud-Ablauf", () => {
     expect(b.length).toBe(1);
     expect(b[0]).toContain("Beobachtungen:");
     expect(b[0]).toContain("Papier-Bilanz (gemeldete Werte, nach 1 Tag): 1 von 2 richtig");
+  });
+
+  it("kauft im Papier-Depot virtuell und verkauft am Ziel", async () => {
+    const t = setup({ cfg: { beobachten: true } });
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z"); // 1001 NVDA faellt, 1002 SMH steigt
+    await t.lauf("2026-12-07T22:06:00Z");
+    const depot = await t.deps.db.prepare("SELECT symbol, einstieg, stop, ziel, einsatz_eur, eroeffnet_at, bis, status FROM depot").all<any>();
+    expect(depot.results).toEqual([{ symbol: "SMH", einstieg: 100.5, stop: expect.closeTo(96.48, 5), ziel: expect.closeTo(108.54, 5),
+      einsatz_eur: 1000, eroeffnet_at: "2026-12-07T22:04:00.000Z", bis: "2026-12-08T22:04:00.000Z", status: "offen" }]); // "faellt" nicht
+
+    // Minute 8: Kurse seit dem Kauf pruefen; erst noch unter dem Ziel
+    t.kerzen.verlauf = () => ({ t: [Date.parse("2026-12-07T22:05:00Z") / 1000], c: [104], step: 300 });
+    expect(await t.lauf("2026-12-07T22:08:00Z")).toContain("Depot: 1 geprueft, 0 geschlossen");
+    expect(await t.deps.db.prepare("SELECT letzter_kurs FROM depot").first<number>("letzter_kurs")).toBe(104);
+    t.kerzen.verlauf = () => ({ t: [Date.parse("2026-12-07T22:05:00Z") / 1000, Date.parse("2026-12-07T22:10:00Z") / 1000], c: [104, 109], step: 300 });
+    await t.lauf("2026-12-07T22:10:00Z"); // keine Depot-Minute
+    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(1);
+    expect(await t.lauf("2026-12-07T22:18:00Z")).toContain("Depot: 1 geprueft, 1 geschlossen");
+    const zu = await t.deps.db.prepare("SELECT status, grund, ausstieg, geschlossen_at, rendite, ergebnis_eur FROM depot").first<any>();
+    expect(zu).toMatchObject({ status: "geschlossen", grund: "ziel", ausstieg: 109, geschlossen_at: "2026-12-07T22:15:00.000Z" });
+    expect(zu.ergebnis_eur).toBeCloseTo(1000 * ((109 / 100.5 - 1) * 100 - 0.1) / 100 - 10, 6); // etwa +73,58 EUR
+    await t.lauf("2026-12-07T22:28:00Z");
+    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(2); // geschlossene Positionen nicht mehr abrufen
+
+    await t.lauf("2026-12-08T21:00:00Z"); // 22:00 Berlin
+    const b = t.sent.filter((s) => s.includes("Tagesbilanz"));
+    expect(b[0]).toContain("Papier-Depot (je 1.000 € virtuell): 1 geschlossen, Ergebnis +73,58 €");
   });
 });

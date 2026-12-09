@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ladeDashboard, renderDashboard } from "../src/dashboard";
-import { insertAnalysis, insertCheck, insertItems, insertSignals, markSent, setState } from "../src/db";
+import { aktualisierePosition, insertAnalysis, insertCheck, insertItems, insertSignals, markSent, oeffnePosition, setState } from "../src/db";
+import { neuePosition } from "../src/depot";
 import type { Item } from "../src/sources";
 import { makeD1 } from "./d1shim";
 
@@ -30,6 +31,12 @@ async function befuellt() {
   const chk = (i: number, h: number, r: number) =>
     insertCheck(db, { id: ids[i], symbol: "", richtung: "steigt", preis_beim_signal: 10, stunden: h }, NOW, 10, r);
   await chk(0, 1, 0.4); await chk(0, 24, -2.1); await chk(1, 24, 1.5); await chk(2, 24, 0.3);
+  // Papier-Depot: X offen (letzter Kurs 10,5), AA am Stop verkauft
+  await oeffnePosition(db, ids[0], neuePosition("X", 10, new Date("2026-12-09T15:03:00Z"), "1_tag", 4, 2));
+  await oeffnePosition(db, ids[1], neuePosition("AA", 20, new Date("2026-12-08T15:03:00Z"), "1_tag", 4, 2));
+  await aktualisierePosition(db, 1, NOW, { status: "offen", letzter: 10.5 });
+  await aktualisierePosition(db, 2, NOW, { status: "geschlossen", grund: "stop", ausstieg: 19.2, zeitpunkt: "2026-12-08T18:00:00Z",
+    rendite: -4, ergebnisEur: -51 });
   await setState(db, "letzter_lauf", "2026-12-09T17:58:00Z");
   await setState(db, "ok_truthsocial", "2026-12-09T17:58:00Z");
   await setState(db, "ok_whitehouse", "2026-12-09T10:00:00Z"); // 8 Std. alt -> gestoert
@@ -53,6 +60,9 @@ describe("Dashboard", () => {
     expect(d.posts.map((p) => p.text)).toEqual(["Football tonight", "Huge <b>tariffs</b> on steel & aluminum!"]); // ohne "uebersprungen"
     expect(d.posts[0].grund).toBe("Sport, kein Marktbezug");
     expect(d.beobachtungen7).toBe(2);
+    expect(d.depot).toMatchObject({ offen: 1, geschlossen: 1, summeEur: -51, stops: 1, ziele: 0 });
+    expect(d.depot.offenEur).toBeCloseTo(1000 * (5 - 0.1) / 100 - 10); // +39 EUR nach Spread und Gebuehren
+    expect(d.positionen.map((p) => [p.symbol, p.status])).toEqual([["X", "offen"], ["AA", "geschlossen"]]);
   });
 
   it("zeigt die Seite sicher und verstaendlich an", async () => {
@@ -70,6 +80,15 @@ describe("Dashboard", () => {
     expect(html).toContain("gestört"); // Weisses Haus seit 8 Std. ohne Abruf
     expect(html).toContain("nicht marktrelevant");
     expect(html).not.toMatch(/<script/i);
+    // Papier-Depot
+    expect(html).toContain("Papier-Depot");
+    expect(html).toContain("−51,00\u00a0€"); // geschlossen
+    expect(html).toContain("+39,00\u00a0€"); // offen, Stand jetzt
+    expect(html).toContain("−12,00\u00a0€"); // gesamt
+    expect(html).toContain("✗</span> Stop ausgelöst");
+    expect(html).toContain("Stop −4,0 %, Ziel +8,0 %");
+    expect(html).toContain("9,60 / 10,80"); // Stop / Ziel von X
+    expect(html).toContain("+39,00\u00a0€ <span class=\"neben\">(+5,0\u00a0%)</span>"); // X: Stand jetzt
   });
 
   it("kommt ohne Daten zurecht", async () => {
@@ -77,5 +96,6 @@ describe("Dashboard", () => {
     expect(html).toContain("Noch keine Beobachtung gemeldet");
     expect(html).toContain("Noch keine Ergebnisse");
     expect(html).toContain("kein Lauf seit über 10 Min.");
+    expect(html).toContain("Noch keine Position.");
   });
 });

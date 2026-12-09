@@ -84,6 +84,20 @@ export class Quotes {
     return { symbol, priceAtPost: ref, priceNow: last, movePct: move, vorlauf24h: parseVorlauf(data, postTime.getTime() / 1000, p.step) };
   }
 
+  /** Kursverlauf seit einem Zeitpunkt (5-Minuten-Kerzen bis 4 Tage, danach 30 Minuten), fuer das Papier-Depot. */
+  async verlauf(symbol: string, seit: Date, now = new Date()): Promise<{ t: number[]; c: number[]; step: number } | null> {
+    const p = chartParams(now.getTime() - seit.getTime());
+    const r = (await this.chart(symbol, p))?.chart?.result?.[0];
+    if (!r?.timestamp) return null;
+    const closes: (number | null)[] = r.indicators?.quote?.[0]?.close ?? [];
+    const t: number[] = [], c: number[] = [];
+    r.timestamp.forEach((ts: number, i: number) => {
+      const x = closes[i];
+      if (x !== null && x !== undefined && Number.isFinite(x)) { t.push(ts); c.push(x); }
+    });
+    return { t, c, step: p.step };
+  }
+
   async priceNow(symbol: string): Promise<number | null> {
     const { now } = parseChart(await this.chart(symbol, { interval: "15m", range: "5d" }), 0, 900);
     return now;

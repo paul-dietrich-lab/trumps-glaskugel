@@ -2,6 +2,7 @@
 import type { Usage } from "./claude";
 import type { Item } from "./sources";
 import { kuerze } from "./text";
+import { DEPOT, type Position, type Pruefung } from "./depot";
 
 export interface ItemRow {
   id: number; source: Item["source"]; external_id: string; kind: Item["kind"]; published_at: string;
@@ -131,6 +132,41 @@ export async function papierBilanz(db: D1Database, stunden = 24): Promise<{ n: n
     + " JOIN signals s ON s.id=c.signal_id WHERE s.gesendet=1 AND c.stunden=? AND c.rendite IS NOT NULL").bind(stunden)
     .first<{ n: number; treffer: number; schnitt: number | null }>();
   return { n: Number(r?.n ?? 0), treffer: Number(r?.treffer ?? 0), schnitt: r?.schnitt === null || r?.schnitt === undefined ? null : Number(r.schnitt) };
+}
+
+// ---------- Papier-Depot ----------
+
+export async function oeffnePosition(db: D1Database, signalId: number, p: Omit<Position, "id" | "signal_id">): Promise<void> {
+  await db.prepare("INSERT OR IGNORE INTO depot(signal_id,eroeffnet_at,symbol,einstieg,stop,ziel,einsatz_eur,bis) VALUES(?,?,?,?,?,?,?,?)")
+    .bind(signalId, p.eroeffnet_at, p.symbol, p.einstieg, p.stop, p.ziel, p.einsatz_eur, p.bis).run();
+}
+
+export async function offenePositionen(db: D1Database, limit: number): Promise<Position[]> {
+  const r = await db.prepare("SELECT id, signal_id, symbol, eroeffnet_at, einstieg, stop, ziel, einsatz_eur, bis FROM depot"
+    + " WHERE status='offen' ORDER BY geprueft_at IS NOT NULL, geprueft_at, id LIMIT ?").bind(limit).all<Position>();
+  return r.results;
+}
+
+export async function aktualisierePosition(db: D1Database, id: number, now: Date, e: Pruefung): Promise<void> {
+  if (e.status === "offen") {
+    await db.prepare("UPDATE depot SET letzter_kurs=COALESCE(?,letzter_kurs), geprueft_at=? WHERE id=?").bind(e.letzter, iso(now), id).run();
+  } else {
+    await db.prepare("UPDATE depot SET status='geschlossen', geschlossen_at=?, ausstieg=?, grund=?, rendite=?, ergebnis_eur=?,"
+      + " letzter_kurs=?, geprueft_at=? WHERE id=?").bind(e.zeitpunkt, e.ausstieg, e.grund, e.rendite, e.ergebnisEur, e.ausstieg, iso(now), id).run();
+  }
+}
+
+export interface DepotStand { offen: number; geschlossen: number; summeEur: number; stops: number; ziele: number; offenEur: number }
+
+export async function depotStand(db: D1Database): Promise<DepotStand> {
+  const r = await db.prepare("SELECT"
+    + " COALESCE(SUM(status='offen'),0) AS offen, COALESCE(SUM(status='geschlossen'),0) AS geschlossen,"
+    + " COALESCE(SUM(CASE WHEN status='geschlossen' THEN ergebnis_eur END),0) AS summeEur,"
+    + " COALESCE(SUM(grund='stop'),0) AS stops, COALESCE(SUM(grund='ziel'),0) AS ziele,"
+    + " COALESCE(SUM(CASE WHEN status='offen' AND letzter_kurs IS NOT NULL"
+    + "   THEN einsatz_eur*((letzter_kurs/einstieg-1)*100-?)/100-?*2 END),0) AS offenEur FROM depot")
+    .bind(DEPOT.spreadProzent, DEPOT.gebuehrProOrderEur).first<DepotStand>();
+  return { offen: 0, geschlossen: 0, summeEur: 0, stops: 0, ziele: 0, offenEur: 0, ...(r ?? {}) };
 }
 
 export interface DueCheck { id: number; symbol: string; richtung: string; preis_beim_signal: number; stunden: number }

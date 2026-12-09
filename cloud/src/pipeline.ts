@@ -2,6 +2,7 @@
 import type { Analyse, Usage, Vorpruefung } from "./claude";
 import { kostenEur } from "./costs";
 import * as db from "./db";
+import { neuePosition, pruefe, type Verlauf } from "./depot";
 import type { Quote } from "./market";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "./score";
 import type { Item } from "./sources";
@@ -21,7 +22,11 @@ export interface Deps {
     vorpruefung(item: Item, context: string): Promise<{ result: Vorpruefung | null; usage: Usage }>;
     analyse(item: Item, context: string): Promise<{ result: Analyse | null; usage: Usage }>;
   };
-  quotes: { quote(symbol: string, postTime: Date, now?: Date): Promise<Quote>; priceNow(symbol: string): Promise<number | null> };
+  quotes: {
+    quote(symbol: string, postTime: Date, now?: Date): Promise<Quote>;
+    priceNow(symbol: string): Promise<number | null>;
+    verlauf(symbol: string, seit: Date, now?: Date): Promise<Verlauf | null>;
+  };
   telegram: Sender;
   sources: Record<Item["source"], () => Promise<Item[]>>;
   cfg: Cfg;
@@ -33,6 +38,12 @@ const MAX_ALTER_STD: Record<Item["source"], number> = { truthsocial: 6, whitehou
 // Externe Abrufe pro Lauf: Cloudflare Free erlaubt 50, wir bleiben darunter.
 const BUDGET = 44;
 const PRO_EINTRAG = 9; // Vorpruefung + Analyse + bis zu 6 Kurse + Telegram
+
+/** Euro mit Vorzeichen, z. B. "+12,30 €" oder "−8,00 €". */
+export function deEuro(x: number): string {
+  const v = Math.round(x * 100) / 100;
+  return `${v > 0 ? "+" : v < 0 ? "−" : "±"}${deNum(Math.abs(v), 2)} €`;
+}
 
 export function quellenFuerMinute(minute: number): Item["source"][] {
   const q: Item["source"][] = ["truthsocial"];
@@ -78,6 +89,7 @@ export class Lauf {
       if (ergebnis.startsWith("fehler")) break; // nicht im selben Lauf erneut versuchen (Stoerung abwarten)
     }
     if (this.start.getUTCMinutes() % 30 === 6) await this.nachbewertung();
+    if (this.start.getUTCMinutes() % 10 === 8) await this.depotPruefen();
     await this.tagesbilanz();
     await db.setState(DB, "letzter_lauf", db.iso(this.start));
     return this.log;
@@ -210,6 +222,11 @@ export class Lauf {
     if (!gute.length) return "unter_schwelle";
     if (await this.send(formatSignal(item, a, gute, marketStatus(this.now()), cfg.beobachten))) {
       await db.markSent(DB, gute.map((z) => z.id!));
+      // Papier-Depot: virtueller Kauf je gemeldetem Wert "steigt" (kein echtes Geld)
+      for (const z of gute) {
+        if (z.richtung !== "steigt" || !z.preis) continue;
+        await db.oeffnePosition(DB, z.id!, neuePosition(z.symbol, z.preis, this.now(), z.horizont, cfg.stopProzent, cfg.zielFaktor));
+      }
       await db.logLatency(DB, row.id, "post_bis_nachricht", this.now().getTime() - postZeit.getTime(), this.now());
       return "signal";
     }
@@ -232,6 +249,29 @@ export class Lauf {
     return faellig.length;
   }
 
+  /** Prueft offene Papier-Positionen gegen den Kursverlauf seit dem Kauf: Stop, Ziel oder Ende der Haltedauer. */
+  async depotPruefen(): Promise<number> {
+    const DB = this.d.db;
+    const n = Math.min(8, this.budget - 2);
+    if (n <= 0) return 0;
+    const offen = await db.offenePositionen(DB, n);
+    let zu = 0;
+    for (const p of offen) {
+      this.budget--;
+      let v: Verlauf | null = null;
+      try {
+        v = await this.d.quotes.verlauf(p.symbol, new Date(p.eroeffnet_at), this.now());
+      } catch (e) {
+        this.log.push(`Depot ${p.symbol}: Kurse nicht abrufbar (${(e as Error).message})`);
+      }
+      const e = v ? pruefe(p, v, this.now()) : { status: "offen" as const, letzter: null };
+      await db.aktualisierePosition(DB, p.id, this.now(), e);
+      if (e.status === "geschlossen") zu++;
+    }
+    if (offen.length) this.log.push(`Depot: ${offen.length} geprueft, ${zu} geschlossen`);
+    return zu;
+  }
+
   /** Kurze Tagesbilanz um 22 Uhr Berliner Zeit, damit du siehst, dass alles laeuft. */
   async tagesbilanz(): Promise<void> {
     if (!this.d.cfg.tagesbilanz) return;
@@ -244,7 +284,12 @@ export class Lauf {
     const b = await db.tagesBilanz(this.d.db, db.iso(mitternacht), t.date);
     const p = await db.papierBilanz(this.d.db, 24);
     const papier = p.n ? `\nPapier-Bilanz (gemeldete Werte, nach 1 Tag): ${p.treffer} von ${p.n} richtig · Ø ${dePct(p.schnitt)}` : "";
+    const d = await db.depotStand(this.d.db);
+    const depot = d.offen + d.geschlossen
+      ? `\nPapier-Depot (je 1.000 € virtuell): ${d.geschlossen} geschlossen, Ergebnis ${deEuro(d.summeEur)}`
+        + (d.offen ? ` · ${d.offen} offen, aktuell ${deEuro(d.offenEur)}` : "")
+      : "";
     await this.send(`🌙 <b>Tagesbilanz</b> ${t.ddmm}\nNeue Einträge: ${b.eintraege} · marktrelevant: ${b.relevant} · genau geprüft: ${b.sonnet}\n`
-      + `${this.d.cfg.beobachten ? "Beobachtungen" : "Signale"}: ${b.signale} (davon gesendet: ${b.gesendet})\nClaude-Kosten heute: ${deNum(b.kosten, 3)} € von ${deNum(this.d.cfg.tageslimitEur)} €${papier}`);
+      + `${this.d.cfg.beobachten ? "Beobachtungen" : "Signale"}: ${b.signale} (davon gesendet: ${b.gesendet})\nClaude-Kosten heute: ${deNum(b.kosten, 3)} € von ${deNum(this.d.cfg.tageslimitEur)} €${papier}${depot}`);
   }
 }

@@ -1,6 +1,7 @@
 // Dashboard fuers Handy: eine schlichte HTML-Seite ohne Skripte, direkt aus der Datenbank.
 // Zeigt nur oeffentliche Posts, Claude-Einschaetzungen, Kurse und Kosten. Keine Schluessel, keine persoenlichen Daten.
-import { getState, tagesBilanz, type Bilanz } from "./db";
+import { depotStand, getState, tagesBilanz, type Bilanz, type DepotStand } from "./db";
+import { DEPOT } from "./depot";
 import { deNum, dePct, esc } from "./telegram";
 import { berlin, berlinOffset } from "./time";
 
@@ -11,26 +12,32 @@ export interface DashBeob {
 }
 export interface PapierWert { n: number; treffer: number; schnitt: number | null }
 export interface PapierZeile { gruppe: string; werte: [PapierWert, PapierWert, PapierWert] } // nach 1 Std., 1 Tag, 5 Tagen
+export interface DashPosition {
+  symbol: string; name: string | null; status: string; grund: string | null; eroeffnet_at: string; einstieg: number; stop: number; ziel: number;
+  bis: string; geschlossen_at: string | null; ausstieg: number | null; rendite: number | null; ergebnis_eur: number | null;
+  einsatz_eur: number; letzter_kurs: number | null;
+}
 export interface Quelle { name: string; ok: string | null; neuester: string | null }
 
 export interface DashDaten {
   letzterLauf: string | null; beobachten: boolean; quellen: Quelle[]; heute: Bilanz; beobachtungen7: number;
-  tageslimit: number; monatKosten: number; monatBudget: number;
+  tageslimit: number; monatKosten: number; monatBudget: number; stopProzent: number; zielFaktor: number;
   papier: PapierZeile[]; beobachtungen: DashBeob[]; posts: DashPost[];
+  depot: DepotStand; positionen: DashPosition[];
 }
 
 const QUELLEN: [string, string][] = [["truthsocial", "Truth Social"], ["whitehouse", "Weißes Haus"], ["federal_register", "Federal Register"]];
 const STUNDEN = [1, 24, 120] as const;
 
 /** Alle Zahlen fuer die Seite in wenigen Datenbank-Abfragen. */
-export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: boolean; tageslimit: number; monatBudget: number }): Promise<DashDaten> {
+export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: boolean; tageslimit: number; monatBudget: number; stopProzent?: number; zielFaktor?: number }): Promise<DashDaten> {
   const t = berlin(now);
   const mitternacht = new Date(Date.parse(`${t.date}T00:00:00Z`) - berlinOffset(now) * 3600_000).toISOString();
   const papierSql = (bedingung: string) => db.prepare("SELECT c.stunden AS h, COUNT(*) AS n, COALESCE(SUM(c.treffer),0) AS treffer,"
     + " AVG(c.rendite) AS schnitt FROM signal_checks c JOIN signals s ON s.id=c.signal_id"
     + ` WHERE c.rendite IS NOT NULL AND ${bedingung} GROUP BY c.stunden`);
   const rendite = (h: number) => `(SELECT c.rendite FROM signal_checks c WHERE c.signal_id=s.id AND c.stunden=${h})`;
-  const [papGes, papAlle, papWarn, papOhne, beob, posts, neueste, monat, sieben] = await db.batch([
+  const [papGes, papAlle, papWarn, papOhne, beob, posts, neueste, monat, sieben, positionen] = await db.batch([
     papierSql("s.gesendet=1"),
     papierSql("1=1"),
     papierSql("s.warnung_eingepreist=1"),
@@ -44,6 +51,9 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
     db.prepare("SELECT source, MAX(published_at) AS p FROM items GROUP BY source"),
     db.prepare("SELECT COALESCE(SUM(cost_eur),0) AS s FROM api_costs WHERE day>=?").bind(`${t.date.slice(0, 7)}-01`),
     db.prepare("SELECT COUNT(*) AS n FROM signals WHERE gesendet=1 AND created_at>=?").bind(new Date(now.getTime() - 7 * 86_400_000).toISOString()),
+    db.prepare("SELECT d.symbol, s.name, d.status, d.grund, d.eroeffnet_at, d.einstieg, d.stop, d.ziel, d.bis, d.geschlossen_at, d.ausstieg,"
+      + " d.rendite, d.ergebnis_eur, d.einsatz_eur, d.letzter_kurs FROM depot d LEFT JOIN signals s ON s.id=d.signal_id"
+      + " ORDER BY d.status='offen' DESC, d.id DESC LIMIT 15"),
   ]) as D1Result<any>[];
 
   const papier = (gruppe: string, r: D1Result<any>): PapierZeile => ({
@@ -66,6 +76,8 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
     tageslimit: o.tageslimit,
     monatKosten: Number(monat.results[0]?.s ?? 0),
     monatBudget: o.monatBudget,
+    stopProzent: o.stopProzent ?? 4,
+    zielFaktor: o.zielFaktor ?? 2,
     papier: [
       papier(o.beobachten ? "Gemeldet" : "Gesendet", papGes),
       papier("Alle Sonnet-Werte", papAlle),
@@ -74,6 +86,8 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
     ],
     beobachtungen: beob.results as DashBeob[],
     posts: posts.results as DashPost[],
+    depot: await depotStand(db),
+    positionen: positionen.results as DashPosition[],
   };
 }
 
@@ -101,6 +115,42 @@ const kurz = (s: string, n: number) => {
 const euro = (x: number, stellen = 2) => `${deNum(x, stellen)}\u00a0€`;
 /** Prozent mit geschuetztem Leerzeichen; Werte, die gerundet null sind, ohne Vorzeichen. */
 const pct = (x: number | null) => (x !== null && Math.abs(x) < 0.05 ? "±0,0\u00a0%" : dePct(x).replace(" %", "\u00a0%"));
+
+/** Euro mit Vorzeichen fuer Gewinn und Verlust. */
+const euroPm = (x: number) => {
+  const v = Math.round(x * 100) / 100;
+  return `${v > 0 ? "+" : v < 0 ? "−" : "±"}${deNum(Math.abs(v), 2)}\u00a0€`;
+};
+/** Kurs mit passender Genauigkeit (Devisen brauchen mehr Stellen). */
+const kurs = (x: number | null, bezug: number) => (x === null || x === undefined ? "–" : deNum(x, Math.abs(bezug) < 5 ? 4 : 2));
+const GRUND: Record<string, [string, string]> = {
+  ziel: ["gut", "✓ Ziel erreicht"], stop: ["schlecht", "✗ Stop ausgelöst"], zeit: ["", "Haltedauer vorbei"],
+};
+
+/** Offene Position: Wert zum letzten Kurs nach Spread und beiden Gebuehren (wie beim Verkauf). */
+function offenErgebnis(p: DashPosition): { rendite: number; eur: number } | null {
+  if (p.letzter_kurs === null || p.letzter_kurs === undefined) return null;
+  const rendite = (p.letzter_kurs / p.einstieg - 1) * 100;
+  return { rendite, eur: p.einsatz_eur * ((rendite - DEPOT.spreadProzent) / 100) - 2 * DEPOT.gebuehrProOrderEur };
+}
+
+function positionZeile(p: DashPosition): string {
+  const offen = p.status === "offen";
+  const e = offen ? offenErgebnis(p) : p.rendite === null ? null : { rendite: p.rendite, eur: p.ergebnis_eur ?? 0 };
+  const [klasse, text] = offen ? ["", `offen bis ${zeit(p.bis)}`] : GRUND[p.grund ?? ""] ?? ["", p.grund ?? "geschlossen"];
+  const chip = klasse ? `<span class="chip"><span class="${klasse}">${text.slice(0, 1)}</span>${esc(text.slice(1))}</span>` : `<span class="chip">${esc(text)}</span>`;
+  const stand = e ? `${euroPm(e.eur)} <span class="neben">(${pct(e.rendite)})</span>` : "–";
+  return `<li>
+      <div class="kopfzeile"><b>${esc(p.symbol)}</b>${p.name ? ` <span class="neben">${esc(p.name)}</span>` : ""} ${chip}</div>
+      <div class="werte breit">
+        <div><span class="neben">Kauf ${zeit(p.eroeffnet_at)}</span><br><span class="zahl">${kurs(p.einstieg, p.einstieg)}</span></div>
+        <div><span class="neben">Stop / Ziel</span><br><span class="zahl">${kurs(p.stop, p.einstieg)} / ${kurs(p.ziel, p.einstieg)}</span></div>
+        <div><span class="neben">${offen ? "letzter Kurs" : `Verkauf ${zeit(p.geschlossen_at)}`}</span><br>
+          <span class="zahl">${kurs(offen ? p.letzter_kurs : p.ausstieg, p.einstieg)}</span></div>
+        <div><span class="neben">${offen ? "Stand jetzt" : "Ergebnis"}</span><br><span class="zahl">${stand}</span></div>
+      </div>
+    </li>`;
+}
 
 /** Rendite in Signalrichtung: Zeichen + Wert in Textfarbe, Haken/Kreuz in Statusfarbe. */
 function rendite(label: string, r: number | null): string {
@@ -158,6 +208,12 @@ export function renderDashboard(d: DashDaten, now: Date): string {
       <div class="text"><a href="${esc(p.url)}" rel="noreferrer">${esc(kurz(p.text, 200) || "(nur Bild oder Link)")}</a></div>
       ${p.grund ? `<div class="neben">Haiku: ${esc(kurz(String(p.grund), 160))}</div>` : ""}
     </li>`).join("");
+
+  const dp = d.depot;
+  const zeitAus = Math.max(0, dp.geschlossen - dp.stops - dp.ziele);
+  const depotZeilen = d.positionen.length
+    ? d.positionen.map(positionZeile).join("")
+    : `<li class="leer">Noch keine Position. Beim nächsten gemeldeten Wert „steigt“ kauft das Depot virtuell für ${euro(DEPOT.einsatzEur, 0)}.</li>`;
 
   const papierZeilen = d.papier.map((z, i) => `<tr${i >= 2 ? ' class="unter"' : ""}><td>${esc(z.gruppe)}</td>${z.werte.map(papierZelle).join("")}</tr>`).join("");
 
@@ -220,6 +276,10 @@ a:hover{text-decoration-color:var(--ink2)}
 .werte{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;font-size:14px}
 .zahl{font-variant-numeric:tabular-nums}
 .wert-block{display:grid;gap:6px;padding:8px 0 0 12px;border-left:2px solid var(--grid)}
+.kpis.drei{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+.kpis.drei .wert{font-size:20px;white-space:nowrap}
+.werte.breit{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.liste.depot{border-top:1px solid var(--grid);padding-top:12px}
 </style>
 </head>
 <body>
@@ -256,6 +316,22 @@ a:hover{text-decoration-color:var(--ink2)}
   <div class="karte kpi"><div class="label">Claude-Kosten diesen Monat</div><div class="wert">${euro(d.monatKosten)}</div>
     <div class="meter${knapp ? " knapp" : ""}" role="img" aria-label="${Math.round(anteil * 100)} Prozent des Monatsbudgets"><span style="width:${(anteil * 100).toFixed(1)}%"></span></div>
     <div class="neben">${knapp ? '<span class="warn">▲</span> fast erreicht · ' : ""}von ${euro(d.monatBudget)} Monatsbudget</div></div>
+</section>
+
+<section class="karte" aria-label="Papier-Depot">
+  <h2>Papier-Depot</h2>
+  <div class="kpis drei">
+    <div class="kpi"><div class="label">Geschlossen</div><div class="wert zahl">${euroPm(dp.summeEur)}</div>
+      <div class="neben">${dp.geschlossen}× · Ziel ${dp.ziele} · Stop ${dp.stops} · Zeit ${zeitAus}</div></div>
+    <div class="kpi"><div class="label">Offen</div><div class="wert zahl">${dp.offen}</div>
+      <div class="neben">${dp.offen ? `jetzt ${euroPm(dp.offenEur)}` : "keine"}</div></div>
+    <div class="kpi"><div class="label">Gesamt</div><div class="wert zahl">${euroPm(dp.summeEur + dp.offenEur)}</div>
+      <div class="neben">nach Gebühren</div></div>
+  </div>
+  <ul class="liste depot">${depotZeilen}</ul>
+  <p class="hinweis">Kein echtes Geld. Je gemeldetem Wert „steigt“ ein virtueller Kauf für ${euro(DEPOT.einsatzEur, 0)} zum Kurs bei der Meldung,
+    Stop −${deNum(d.stopProzent, 1)} %, Ziel +${deNum(d.stopProzent * d.zielFaktor, 1)} %, sonst Verkauf nach der Haltedauer (Stunden 4 Std., 1 Tag, mehrere Tage 3 Tage, Wochen 5 Tage).
+    Pro Order ${euro(DEPOT.gebuehrProOrderEur, 0)} Gebühr und ${deNum(DEPOT.spreadProzent, 1)} % Spread, wie im Backtest. „Fällt“ wird nicht gehandelt (dafür bräuchte es Hebelprodukte).</p>
 </section>
 
 <section class="karte" aria-label="Beobachtungen">
