@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Donnerstag, 10.12.2026, 0:25 Uhr (Papier-Depot live). Nächste Sitzung: Donnerstag ab 20 Uhr.
+Stand: Donnerstag, 10.12.2026, 0:35 Uhr (Papier-Depot mit Schatten-Depot live). Nächste Sitzung: Donnerstag ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -63,10 +63,10 @@ Am 09.12. 20:06 live geprüft: lädt, Zahlen stimmen. Weißes Haus zuletzt 04.12
 
 ## Papier-Depot (live seit 10.12., 0:25 Uhr)
 
-Kein echtes Geld, keine Orders. Je gemeldetem Wert mit Richtung „steigt“ kauft das Depot virtuell für 1.000 € zum Kurs bei der Meldung (`src/depot.ts`, Tabelle `depot`, Migration `0002_depot.sql` auf D1 angewendet).
+Kein echtes Geld, keine Orders. Für jeden von Sonnet genannten Wert mit Richtung „steigt“ kauft das Depot virtuell für 1.000 € zum Kurs bei der Analyse, auch unter Score 60 (Schatten-Depot, seit 10.12. 0:30, Paul: „Ja, jetzt bauen“). Ausgewertet wird getrennt: gemeldete Werte (Score ab 60, Telegram) und alle Werte. Grund: nur etwa 2 Meldungen im Monat, aber etwa 45 Sonnet-Werte (`src/depot.ts`, Tabelle `depot`, Migration `0002_depot.sql` auf D1 angewendet).
 Regeln wie die Test-Strategie im Backtest: Stop −4 %, Ziel +8 % (`STOP_LOSS_PROZENT`, `ZIEL_FAKTOR`), sonst Verkauf zur ersten Kerze nach der Haltedauer (Stunden 4 Std., 1 Tag 24 Std., mehrere Tage 72 Std., Wochen 120 Std.). 5 € Gebühr pro Order, 0,1 % Spread. Geprüft wird auf Schlusskursen (5-Minuten-Kerzen, ab 4 Tagen 30 Minuten).
-Alle 10 Minuten (Minute 8, 18, …) werden bis zu 8 offene Positionen gegen den Kursverlauf seit dem Kauf geprüft. „Fällt“ wird nicht gehandelt (nur mit Hebelprodukt, gesperrt).
-Dashboard: Abschnitt „Papier-Depot“ (geschlossen, offen, gesamt in €, Positionen mit Kauf, Stop/Ziel, Verkauf, Ergebnis). Tagesbilanz: Zeile „Papier-Depot (je 1.000 € virtuell)“, sobald es eine Position gibt.
+Alle 10 Minuten (Minute 8, 18, …) werden bis zu 8 offene Positionen gegen den Kursverlauf seit dem Kauf geprüft. Liefert Yahoo bis 3 Tage nach Ablauf der Haltedauer keinen einzigen Kurs, wird der Wert als `ohne_kurse` aussortiert. „Fällt“ wird nicht gehandelt (nur mit Hebelprodukt, gesperrt).
+Dashboard: Abschnitt „Papier-Depot“ mit zwei Kennzahl-Reihen (gemeldete Werte, alle Sonnet-Werte: geschlossen, offen, gesamt in €) und den letzten 20 Positionen (Chip „gemeldet“). Tagesbilanz: Block „📒 Papier-Depot“ mit beiden Gruppen, sobald es eine Position gibt.
 Bis 10.12. 0:20 gab es noch keine gemeldete Beobachtung, daher keine nachträglichen Käufe.
 
 ## Wo was liegt
@@ -80,7 +80,7 @@ Bis 10.12. 0:20 gab es noch keine gemeldete Beobachtung, daher keine nachträgli
 
 1. Erledigt 09.12. 8:30: Notizen je Beobachtung live (Vorlauf 24 Std., Sonnets Eingepreist-Warnung; Spalten `vorlauf_24h`, `warnung_eingepreist`, Migration auf D1 angewendet). Berichte in den Projektdateien unter `backtest/`.
 2. Nach einigen Wochen: Papier-Bilanz getrennt nach Warnung ja/nein und Vorlauf groß/klein auswerten.
-3. Erledigt 10.12. 0:25: Papier-Depot (Phase 3) live, siehe oben. 55 Tests grün.
+3. Erledigt 10.12. 0:25: Papier-Depot (Phase 3) live, 0:30 Schatten-Depot für alle Sonnet-Werte, siehe oben. 56 Tests grün.
 4. Nach einigen Wochen: Depot-Ergebnis mit dem Backtest (−313 € bei 11 Signalen) vergleichen; erst danach über Phase 4 reden.
 
 ## Offene Punkte
