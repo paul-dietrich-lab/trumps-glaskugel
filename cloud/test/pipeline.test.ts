@@ -18,7 +18,8 @@ const ANALYSEN: Record<string, Analyse> = {
 };
 
 const CFG: Cfg = { tageslimitEur: 0.15, usdZuEur: 0.86, minScore: 60, minKonfidenz: 0.5, schwelleProzent: 2, stopProzent: 4,
-  zielFaktor: 2, maxProLauf: 3, nachbewertungStunden: [1, 24, 120], tagesbilanz: true, sonnetAbScore: 40 };
+  zielFaktor: 2, maxProLauf: 3, nachbewertungStunden: [1, 24, 120], tagesbilanz: true, sonnetAbScore: 40,
+  beobachten: false };
 
 function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilterFehler?: boolean; haikuLehntAb?: string } = {}) {
   const sent: string[] = [];
@@ -197,5 +198,30 @@ describe("Cloud-Ablauf", () => {
     const b = t.sent.filter((s) => s.includes("Tagesbilanz"));
     expect(b.length).toBe(1);
     expect(b[0]).toContain("08.12.");
+    expect(b[0]).not.toContain("Papier-Bilanz"); // noch keine gepruefte Beobachtung
+  });
+
+  it("meldet im Beobachten-Modus ohne Kaufvorschlag und zieht Papier-Bilanz", async () => {
+    const t = setup({ cfg: { beobachten: true } });
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    await t.lauf("2026-12-07T22:06:00Z");
+    const meldungen = t.sent.slice(1);
+    expect(meldungen.length).toBe(2);
+    for (const m of meldungen) {
+      expect(m).toContain("Beobachtung");
+      expect(m).toContain("kein Kaufsignal");
+      expect(m).not.toContain("Vorschlag:");
+      expect(m).not.toContain("🔮");
+    }
+    // Nachbewertung nach 1 Std. und 1 Tag, dann Tagesbilanz mit Papier-Bilanz
+    await t.lauf("2026-12-07T23:06:00Z");
+    await t.lauf("2026-12-08T22:36:00Z");
+    await t.lauf("2026-12-08T21:00:00Z"); // 22:00 Berlin am 08.12.
+    const b = t.sent.filter((s) => s.includes("Tagesbilanz"));
+    expect(b.length).toBe(1);
+    expect(b[0]).toContain("Beobachtungen:");
+    expect(b[0]).toContain("Papier-Bilanz (gemeldete Werte, nach 1 Tag): 1 von 2 richtig");
   });
 });

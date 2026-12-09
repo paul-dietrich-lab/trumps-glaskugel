@@ -123,6 +123,14 @@ export async function hitRate(db: D1Database, art: string, stunden = 24, minN = 
   return r && r.n >= minN && r.q !== null ? Number(r.q) : null;
 }
 
+/** Papier-Trading: alle gesendeten Werte, gepruefte Rendite nach `stunden` in Signalrichtung. */
+export async function papierBilanz(db: D1Database, stunden = 24): Promise<{ n: number; treffer: number; schnitt: number | null }> {
+  const r = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(c.treffer),0) AS treffer, AVG(c.rendite) AS schnitt FROM signal_checks c"
+    + " JOIN signals s ON s.id=c.signal_id WHERE s.gesendet=1 AND c.stunden=? AND c.rendite IS NOT NULL").bind(stunden)
+    .first<{ n: number; treffer: number; schnitt: number | null }>();
+  return { n: Number(r?.n ?? 0), treffer: Number(r?.treffer ?? 0), schnitt: r?.schnitt === null || r?.schnitt === undefined ? null : Number(r.schnitt) };
+}
+
 export interface DueCheck { id: number; symbol: string; richtung: string; preis_beim_signal: number; stunden: number }
 
 export async function dueChecks(db: D1Database, now: Date, stundenListe: number[], limit: number): Promise<DueCheck[]> {

@@ -25,13 +25,14 @@ export interface Zeile {
   vorschlag: Vorschlag | null;
 }
 
-export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatus: string): string {
+/** beobachten = true: Hinweis statt Kaufsignal, ohne Einstieg/Stop/Ziel (Backtest Juli bis Nov 2026 ohne Vorteil). */
+export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatus: string, beobachten = false): string {
   const t = berlin(new Date(item.publishedAt));
   let text = item.text.split(/\s+/).join(" ");
   if (text.length > 300) text = kuerze(text, 297) + "…";
   const best = Math.max(...zeilen.map((z) => z.score));
   const out = [
-    `🔮 <b>Signal</b> · Score ${deNum(best, 0)}/100`,
+    beobachten ? `👀 <b>Beobachtung</b> · Score ${deNum(best, 0)}/100 · kein Kaufsignal` : `🔮 <b>Signal</b> · Score ${deNum(best, 0)}/100`,
     `<i>${t.ddmm} ${t.hhmm} Uhr:</i> „${esc(text)}“ <a href="${esc(item.url)}">Link</a>`,
     `Art: ${ART_TEXT[a.art] ?? a.art} · ${a.neu ? "neu" : "Wiederholung"} · Themen: ${esc(a.themen.join(", "))}`,
     "",
@@ -41,7 +42,7 @@ export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatu
       + `${HORIZONT_TEXT[z.horizont] ?? z.horizont} · Konfidenz ${deNum(z.konfidenz, 2)} · Score ${deNum(z.score, 0)}`);
     if (z.preis) out.push(`   Kurs ${deNum(z.preis)} · seit Post ${dePct(z.move)}${z.eingepreist ? " · ⚠️ schon eingepreist" : ""}`);
     else out.push("   Kurs gerade nicht abrufbar, bitte selbst prüfen");
-    if (z.vorschlag) {
+    if (z.vorschlag && !beobachten) {
       const v = z.vorschlag;
       out.push(z.richtung === "steigt"
         ? `   Vorschlag: Einstieg ~${deNum(v.einstieg)} · Stop ${deNum(v.stop)} · Ziel ${deNum(v.ziel)}`
@@ -50,7 +51,9 @@ export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatu
     if (!z.in_de_handelbar && z.alternative) out.push(`   In DE handelbar über: ${esc(z.alternative)}`);
   }
   out.push("", `⚠️ <b>Hauptrisiko:</b> ${esc(a.hauptrisiko)}`, `💬 ${esc(a.begruendung)}`, `🕒 ${marktstatus}`,
-    "<i>Signal mit Unsicherheit, keine Garantie. Die Entscheidung liegt bei dir.</i>");
+    beobachten
+      ? "<i>Nur zur Beobachtung: Im Backtest (Juli bis November 2026) hätten solche Signale Geld verloren. Ich schreibe es als Papier-Trade mit und werte es nach 1 Std., 1 Tag und 5 Tagen aus.</i>"
+      : "<i>Signal mit Unsicherheit, keine Garantie. Die Entscheidung liegt bei dir.</i>");
   return out.join("\n");
 }
 

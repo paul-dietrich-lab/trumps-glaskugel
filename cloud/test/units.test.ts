@@ -156,6 +156,21 @@ describe("Telegram-Text", () => {
     expect(text).toContain("Score 60/100");
     expect(text).toContain("Hauptrisiko");
   });
+
+  it("zeigt im Beobachten-Modus keinen Kaufvorschlag", () => {
+    const item = { source: "truthsocial" as const, externalId: "1", publishedAt: "2026-12-07T18:30:00.000Z",
+      text: "Big deal", url: "https://x.test/1", kind: "post" as const, imageUrls: [] };
+    const a = { themen: ["Handel"], art: "umgesetzte_massnahme" as const, neu: true, instrumente: [], hauptrisiko: "R", begruendung: "B" };
+    const z = { symbol: "AAPL", name: "Apple", richtung: "steigt", horizont: "1_tag", konfidenz: 0.8, score: 65, preis: 100, move: 0.5,
+      eingepreist: false, in_de_handelbar: true, alternative: "", vorschlag: { einstieg: 100, stop: 96, ziel: 108 } };
+    const normal = formatSignal(item, a, [z], "X");
+    expect(normal).toContain("Vorschlag: Einstieg");
+    const beob = formatSignal(item, a, [z], "X", true);
+    expect(beob).toContain("Beobachtung");
+    expect(beob).toContain("kein Kaufsignal");
+    expect(beob).not.toContain("Vorschlag");
+    expect(beob).toContain("Papier-Trade");
+  });
 });
 
 describe("Claude-Aufrufe", () => {

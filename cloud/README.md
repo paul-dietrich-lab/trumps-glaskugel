@@ -31,6 +31,7 @@ Ablauf und Fehler: Cloudflare-Dashboard → Workers & Pages → glaskugel → Be
 
 - **Statusseite:** die Adresse, die `wrangler deploy` anzeigt (`https://glaskugel.<name>.workers.dev`). Zeigt nur Zahlen: letzter Lauf, Kosten heute, Signale.
 - **Tagesbilanz:** jeden Abend um 22 Uhr auf Telegram (abschalten: `TAGESBILANZ = "nein"` in `wrangler.toml`, dann auf `main` pushen).
+- **Modus:** `MODUS = "beobachten"` (seit 09.12.2026, nach dem Backtest): Telegram meldet nur Beobachtungen ohne Einstieg, Stop und Ziel. Jeder gemeldete Wert wird als Papier-Trade nach 1 Std., 1 Tag und 5 Tagen geprüft, die Tagesbilanz zeigt die Papier-Bilanz. Mit `MODUS = "signal"` kommen wieder Kaufvorschläge.
 - **Einstellungen** (Mindest-Score, Tageslimit, Modelle …) stehen unter `[vars]` in `wrangler.toml`. Nach einer Änderung auf `main` pushen (lädt automatisch hoch).
 - **Logs:** Cloudflare-Dashboard → Workers → glaskugel → Logs.
 

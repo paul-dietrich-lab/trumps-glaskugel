@@ -5,13 +5,14 @@ import * as db from "./db";
 import type { Quote } from "./market";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "./score";
 import type { Item } from "./sources";
-import { formatSignal, type Sender, type Zeile, deNum } from "./telegram";
+import { formatSignal, type Sender, type Zeile, deNum, dePct } from "./telegram";
 import { berlin, berlinDay, berlinOffset, marketStatus } from "./time";
 
 export interface Cfg {
   tageslimitEur: number; usdZuEur: number; minScore: number; minKonfidenz: number; schwelleProzent: number;
   stopProzent: number; zielFaktor: number; maxProLauf: number; nachbewertungStunden: number[]; tagesbilanz: boolean;
   sonnetAbScore: number; // Sonnet nur, wenn Haikus Einschaetzung mindestens diesen Score erreichen koennte
+  beobachten: boolean; // true: Telegram meldet nur Beobachtungen ohne Kaufvorschlag (Papier-Trading)
 }
 
 export interface Deps {
@@ -205,7 +206,7 @@ export class Lauf {
 
     const gute = zeilen.filter((z) => z.score >= cfg.minScore && z.konfidenz >= cfg.minKonfidenz).sort((x, y) => y.score - x.score);
     if (!gute.length) return "unter_schwelle";
-    if (await this.send(formatSignal(item, a, gute, marketStatus(this.now())))) {
+    if (await this.send(formatSignal(item, a, gute, marketStatus(this.now()), cfg.beobachten))) {
       await db.markSent(DB, gute.map((z) => z.id!));
       await db.logLatency(DB, row.id, "post_bis_nachricht", this.now().getTime() - postZeit.getTime(), this.now());
       return "signal";
@@ -239,7 +240,9 @@ export class Lauf {
     await db.setState(this.d.db, key, "1");
     const mitternacht = new Date(Date.parse(`${t.date}T00:00:00Z`) - berlinOffset(this.start) * 3600_000);
     const b = await db.tagesBilanz(this.d.db, db.iso(mitternacht), t.date);
+    const p = await db.papierBilanz(this.d.db, 24);
+    const papier = p.n ? `\nPapier-Bilanz (gemeldete Werte, nach 1 Tag): ${p.treffer} von ${p.n} richtig · Ø ${dePct(p.schnitt)}` : "";
     await this.send(`🌙 <b>Tagesbilanz</b> ${t.ddmm}\nNeue Einträge: ${b.eintraege} · marktrelevant: ${b.relevant} · genau geprüft: ${b.sonnet}\n`
-      + `Signale: ${b.signale} (davon gesendet: ${b.gesendet})\nClaude-Kosten heute: ${deNum(b.kosten, 3)} € von ${deNum(this.d.cfg.tageslimitEur)} €`);
+      + `${this.d.cfg.beobachten ? "Beobachtungen" : "Signale"}: ${b.signale} (davon gesendet: ${b.gesendet})\nClaude-Kosten heute: ${deNum(b.kosten, 3)} € von ${deNum(this.d.cfg.tageslimitEur)} €${papier}`);
   }
 }

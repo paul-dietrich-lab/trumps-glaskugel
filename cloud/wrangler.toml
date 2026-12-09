@@ -27,6 +27,8 @@ ZIEL_FAKTOR = "2.0"
 MAX_EINTRAEGE_PRO_LAUF = "3"
 NACHBEWERTUNG_STUNDEN = "1,24,120"
 TAGESBILANZ = "ja"
+# "beobachten" = Telegram nur als Beobachtung ohne Kaufvorschlag (Backtest Juli bis Nov 2026 ohne Vorteil), "signal" = mit Einstieg/Stop/Ziel
+MODUS = "beobachten"
 
 [observability]
 enabled = true
