@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Mittwoch, 09.12.2026, 8:30 Uhr (Backtest und Einzelanalyse fertig, Beobachten-Modus und Notizen live). Nächste Sitzung: Mittwoch ab 20 Uhr.
+Stand: Mittwoch, 09.12.2026, 20:15 Uhr (Dashboard live). Nächste Sitzung: Donnerstag ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -54,6 +54,13 @@ Frage an Paul (Karte im Thread): Live-Signale nur noch als "Beobachten" ohne Kau
 
 `MODUS = "beobachten"` in `wrangler.toml`: Telegram „👀 Beobachtung · kein Kaufsignal“ ohne Einstieg/Stop/Ziel. Alle Werte werden nach 1 Std./1 Tag/5 Tagen geprüft; Tagesbilanz zeigt die Papier-Bilanz (gesendete Werte, nach 1 Tag).
 
+## Dashboard (live seit 09.12., 18:55 Uhr)
+
+https://glaskugel.glaskugel-cloud.workers.dev/dashboard – reines HTML ohne Skripte (`src/dashboard.ts`), CSP, noindex, aktualisiert sich alle 5 Min.
+Inhalt: Lauf-Status und Modus, Papier-Bilanz nach 1 Tag (groß), Kennzahlen (Einträge heute, Beobachtungen, Kosten Tag/Monat mit Balken bis `MONATSBUDGET_EUR` = 5 €), letzte Beobachtungen je Post gruppiert (Notizen + Ergebnisse 1 Std./1 Tag/5 Tage), Papier-Bilanz nach Gruppen (gemeldet, alle Sonnet-Werte, mit/ohne Eingepreist-Warnung), letzte 25 Einträge mit Haiku-Grund, Quellen, Backtest-Kurzfassung.
+Am 09.12. 20:06 live geprüft: lädt, Zahlen stimmen. Weißes Haus zuletzt 04.12. (stimmt mit whitehouse.gov überein, kein Fehler).
+Öffentlich erreichbar (nur öffentliche Posts, Einschätzungen, Kosten). Login-Schutz (Cloudflare Access) auf Wunsch.
+
 ## Wo was liegt
 
 - GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
@@ -76,6 +83,7 @@ Frage an Paul (Karte im Thread): Live-Signale nur noch als "Beobachten" ohne Kau
 
 ## Fragen an Paul
 
-Keine offenen. Beschlossen am 09.12.: Live-Signale nur als Beobachtung (Paul: „okay mach das so“).
+1. Dashboard mit Login schützen (Cloudflare Access, Code per E-Mail) oder offen lassen?
+2. Papier-Depot im Dashboard (virtuell 1.000 € je Beobachtung, Stop/Ziel wie im Backtest, Gewinn/Verlust in €)?
 
-Erledigt in der Nacht: Bild-Korrektur und Emoji-Korrektur live (automatischer Build über GitHub), Backtest komplett für 1,41 €.
+Beschlossen am 09.12.: Live-Signale nur als Beobachtung (Paul: „okay mach das so“).
