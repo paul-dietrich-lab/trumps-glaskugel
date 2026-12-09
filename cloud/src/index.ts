@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 // Cloudflare Worker: laeuft per Zeitplan alle 2 Minuten, auch wenn dein PC aus ist.
 import { Claude } from "./claude";
+import { ladeDashboard, renderDashboard } from "./dashboard";
 import { costForDay, getState } from "./db";
 import { Quotes } from "./market";
 import { Lauf, type Cfg, type Deps } from "./pipeline";
@@ -16,7 +17,7 @@ export interface Env {
   VORFILTER_MODELL: string; ANALYSE_MODELL: string; ANALYSE_EFFORT: string;
   TAGESLIMIT_EUR: string; USD_ZU_EUR: string; MIN_SCORE: string; MIN_KONFIDENZ: string;
   EINGEPREIST_SCHWELLE_PROZENT: string; STOP_LOSS_PROZENT: string; ZIEL_FAKTOR: string;
-  MAX_EINTRAEGE_PRO_LAUF: string; NACHBEWERTUNG_STUNDEN?: string; TAGESBILANZ?: string; SONNET_AB_SCORE?: string; MODUS?: string;
+  MAX_EINTRAEGE_PRO_LAUF: string; NACHBEWERTUNG_STUNDEN?: string; TAGESBILANZ?: string; SONNET_AB_SCORE?: string; MODUS?: string; MONATSBUDGET_EUR?: string;
 }
 
 export function cfgAus(env: Env): Cfg {
@@ -54,13 +55,27 @@ export default {
     if (log.length) console.log(log.join(" | "));
   },
 
-  // Kleine Statusseite fuer das Handy. Zeigt nur Zahlen, keine Schluessel und keine Inhalte.
+  // Kleine Statusseite (/) und Dashboard (/dashboard) fuer das Handy. Keine Schluessel, keine persoenlichen Daten.
   async fetch(request, env) {
     const pfad = new URL(request.url).pathname;
     const text = (t: string) => new Response(t, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
     if (pfad === "/kurs-test") {
       const p = await new Quotes().priceNow("^GSPC");
       return text(p ? `Yahoo-Kurse: erreichbar (S&P 500: ${p.toFixed(2)})` : "Yahoo-Kurse: von hier aus nicht erreichbar");
+    }
+    if (pfad === "/dashboard") {
+      const cfg = cfgAus(env);
+      const budget = Number(env.MONATSBUDGET_EUR ?? 5);
+      const daten = await ladeDashboard(env.DB, new Date(), {
+        beobachten: cfg.beobachten, tageslimit: cfg.tageslimitEur, monatBudget: Number.isFinite(budget) ? budget : 5,
+      });
+      return new Response(renderDashboard(daten, new Date()), {
+        headers: {
+          "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow",
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+          "referrer-policy": "no-referrer",
+        },
+      });
     }
     if (pfad !== "/") return new Response("Nicht gefunden", { status: 404 });
     const now = new Date();
@@ -74,7 +89,8 @@ export default {
       ok ? "🟢 Glaskugel läuft" : "🔴 Glaskugel: kein Lauf in den letzten 10 Minuten",
       `Letzter Lauf: ${letzter ? `${berlin(new Date(letzter)).ddmm} ${berlin(new Date(letzter)).hhmm} Uhr (vor ${alterMin} Min.)` : "noch keiner"}`,
       `Claude-Kosten heute: ${kosten.toFixed(3).replace(".", ",")} € von ${cfgAus(env).tageslimitEur.toFixed(2).replace(".", ",")} €`,
-      `Gesendete Signale (7 Tage): ${signale ?? 0}`,
+      `Gesendete Beobachtungen (7 Tage): ${signale ?? 0}`,
+      "Dashboard: /dashboard",
     ];
     return text(zeilen.join("\n"));
   },

@@ -29,6 +29,8 @@ NACHBEWERTUNG_STUNDEN = "1,24,120"
 TAGESBILANZ = "ja"
 # "beobachten" = Telegram nur als Beobachtung ohne Kaufvorschlag (Backtest Juli bis Nov 2026 ohne Vorteil), "signal" = mit Einstieg/Stop/Ziel
 MODUS = "beobachten"
+# Monatsbudget fuer Claude (nur Anzeige im Dashboard; die harte Grenze ist TAGESLIMIT_EUR)
+MONATSBUDGET_EUR = "5"
 
 [observability]
 enabled = true

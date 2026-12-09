@@ -29,6 +29,7 @@ Ablauf und Fehler: Cloudflare-Dashboard → Workers & Pages → glaskugel → Be
 
 ## Im Alltag
 
+- **Dashboard:** `https://glaskugel.<name>.workers.dev/dashboard` (fürs Handy): Status, Kosten heute und im Monat, Papier-Bilanz, letzte Beobachtungen mit Notizen und Ergebnissen, letzte Einträge mit Haikus Einschätzung, Quellen, Backtest-Zusammenfassung. Ohne Skripte, nicht für Suchmaschinen, zeigt keine Schlüssel und keine persönlichen Daten.
 - **Statusseite:** die Adresse, die `wrangler deploy` anzeigt (`https://glaskugel.<name>.workers.dev`). Zeigt nur Zahlen: letzter Lauf, Kosten heute, Signale.
 - **Tagesbilanz:** jeden Abend um 22 Uhr auf Telegram (abschalten: `TAGESBILANZ = "nein"` in `wrangler.toml`, dann auf `main` pushen).
 - **Modus:** `MODUS = "beobachten"` (seit 09.12.2026, nach dem Backtest): Telegram meldet nur Beobachtungen ohne Einstieg, Stop und Ziel. Jeder gemeldete Wert wird als Papier-Trade nach 1 Std., 1 Tag und 5 Tagen geprüft, die Tagesbilanz zeigt die Papier-Bilanz. Mit `MODUS = "signal"` kommen wieder Kaufvorschläge.
