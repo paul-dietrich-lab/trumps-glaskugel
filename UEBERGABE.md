@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Dienstag, 08.12.2026, 23:45 Uhr (Nachtsitzung). Nächste Sitzung: Mittwoch ab 20 Uhr.
+Stand: Mittwoch, 09.12.2026, 8 Uhr (Backtest fertig). Nächste Sitzung: Mittwoch ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -24,6 +24,21 @@ Stand: Dienstag, 08.12.2026, 23:45 Uhr (Nachtsitzung). Nächste Sitzung: Mittwoc
 2. **Backtest auf dem PC:** `npm install` ok, 33 Tests grün. 4.075 Truth-Social-Posts vom 01.07. bis 01.12. geladen (trumpstruth.org hat zwischendurch mit HTTP 429 gebremst, Rest mit Pausen nachgeladen; Woche 28.10.–03.11. war bei 499 abgeschnitten und wurde tageweise nachgeladen, 664 Posts).
 3. **Kostenschätzung:** Haiku 1,43 € (sicher), Sonnet etwa 4,90 € (geschätzt 10 % der Posts), zusammen 6,32 €. Das liegt über den angepeilten 5 €, deshalb wurde noch nichts Kostenpflichtiges gestartet. Vorschlag an Paul: erst Haiku, dann mit der echten Zahl über Sonnet entscheiden.
 
+## Backtest-Ergebnis (fertig am 09.12. morgens)
+
+Grundlage: 4.075 Truth-Social-Posts 01.07.–01.12.2026 (nach dem Wissensstand der Modelle, Juni 2026). Haiku: 553 marktrelevant, 62 an Sonnet, 11 Signale ab Score 60 (alle "umgesetzte Maßnahme", keins ab 75). Kosten: Haiku 1,00 €, Sonnet 0,41 €, zusammen 1,41 €, 0 Fehler.
+
+- 11 Signale, Treffer nach 1 Std. / 1 Tag / 5 Tagen: 45 % / 27 % / 45 % (95-%-Bereiche etwa 10–72 %). Ø nach 1 Tag −1,83 %, 2,12 Punkte schlechter als S&P 500.
+- Alle 225 Sonnet-Werte: 49 % / 46 % / 42 %, Ø −0,21 % nach 1 Tag (Zufallsniveau).
+- Nur Haiku ab 60 (16 Fälle): 75 % / 56 %, Ø +0,25 % – zu wenige Fälle, nach 1 Tag nicht von Zufall zu unterscheiden.
+- Test-Strategie (Kauf, je 1.000 €, Stop −4 %, Ziel +8 %, Gebühren): 8 Trades, −313,50 €, 5× Stop, nie Ziel.
+- Kurse: 202 Symbole, 6 ohne Daten (X, ARCH, JBSAY, MODG, MNMD, CAN.DE).
+- Bericht auf dem PC: `cloud/.backtest/bericht.md` und `bericht.json`.
+
+Lesart: kein Vorteil erkennbar. Ältere Zeiträume sind nicht sauber testbar (Modelle kennen sie). Mehr Fälle nur durch Live-Betrieb.
+
+Frage an Paul (Karte im Thread): Live-Signale nur noch als "Beobachten" ohne Kaufvorschlag (empfohlen), weiter wie bisher, oder pausieren?
+
 ## Wo was liegt
 
 - GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
@@ -33,9 +48,9 @@ Stand: Dienstag, 08.12.2026, 23:45 Uhr (Nachtsitzung). Nächste Sitzung: Mittwoc
 
 ## Nächste Schritte (wenn der PC an ist)
 
-1. Bild-Korrektur live bringen (sobald Paul "Deploy ok" schreibt): per Push auf `main` oder vom PC
-2. Backtest (Posts sind geladen): `haiku --ja` (ca. 1,43 €), dann `sonnet` (echte Schätzung) → Paul fragen → `sonnet --ja`, `kurse`, `auswertung`. Abgebrochen? `npm run backtest -- weiter`
-3. Ergebnis ehrlich bewerten und mit Paul besprechen; danach Dashboard
+1. Pauls Entscheidung zu den Live-Signalen umsetzen (Beobachten/weiter/pausieren), auf `main` pushen
+2. Die 11 Fehlsignale einzeln ansehen (Zeitpunkt, schon eingepreist, falsches Instrument); dafür `bericht.json` vom PC holen
+3. Papier-Trading (Phase 3) als Vorwärtstest: jedes Live-Signal mitschreiben und nach 1 Std./1 Tag/5 Tagen auswerten; danach Dashboard
 
 ## Offene Punkte
 
@@ -46,7 +61,6 @@ Stand: Dienstag, 08.12.2026, 23:45 Uhr (Nachtsitzung). Nächste Sitzung: Mittwoc
 
 ## Fragen an Paul
 
-1. Deploy ok? (Bild-Korrektur hochladen)
-2. Backtest: erst Haiku für ca. 1,43 €, dann Sonnet mit echter Schätzung entscheiden? Oder nur August bis November?
+1. Live-Signale: nur Beobachten ohne Kaufvorschlag (empfohlen), weiter wie bisher, oder pausieren?
 
-Beantwortet am 08.12.: PC 2 Stunden an (ja), automatisches Hochladen (ja, eingerichtet), Zeitraum Juli bis November (ja, aber teurer als geschätzt), Tagesbilanz 22 Uhr bleibt, Mindest-Score 60 bleibt bis zum Backtest-Ergebnis.
+Erledigt in der Nacht: Bild-Korrektur und Emoji-Korrektur live (automatischer Build über GitHub), Backtest komplett für 1,41 €.
