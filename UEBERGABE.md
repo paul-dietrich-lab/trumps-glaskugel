@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Mittwoch, 09.12.2026, 20:15 Uhr (Dashboard live). Nächste Sitzung: Donnerstag ab 20 Uhr.
+Stand: Donnerstag, 10.12.2026, 0:25 Uhr (Papier-Depot live). Nächste Sitzung: Donnerstag ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -61,6 +61,14 @@ Inhalt: Lauf-Status und Modus, Papier-Bilanz nach 1 Tag (groß), Kennzahlen (Ein
 Am 09.12. 20:06 live geprüft: lädt, Zahlen stimmen. Weißes Haus zuletzt 04.12. (stimmt mit whitehouse.gov überein, kein Fehler).
 Öffentlich erreichbar (nur öffentliche Posts, Einschätzungen, Kosten). Login-Schutz (Cloudflare Access) auf Wunsch.
 
+## Papier-Depot (live seit 10.12., 0:25 Uhr)
+
+Kein echtes Geld, keine Orders. Je gemeldetem Wert mit Richtung „steigt“ kauft das Depot virtuell für 1.000 € zum Kurs bei der Meldung (`src/depot.ts`, Tabelle `depot`, Migration `0002_depot.sql` auf D1 angewendet).
+Regeln wie die Test-Strategie im Backtest: Stop −4 %, Ziel +8 % (`STOP_LOSS_PROZENT`, `ZIEL_FAKTOR`), sonst Verkauf zur ersten Kerze nach der Haltedauer (Stunden 4 Std., 1 Tag 24 Std., mehrere Tage 72 Std., Wochen 120 Std.). 5 € Gebühr pro Order, 0,1 % Spread. Geprüft wird auf Schlusskursen (5-Minuten-Kerzen, ab 4 Tagen 30 Minuten).
+Alle 10 Minuten (Minute 8, 18, …) werden bis zu 8 offene Positionen gegen den Kursverlauf seit dem Kauf geprüft. „Fällt“ wird nicht gehandelt (nur mit Hebelprodukt, gesperrt).
+Dashboard: Abschnitt „Papier-Depot“ (geschlossen, offen, gesamt in €, Positionen mit Kauf, Stop/Ziel, Verkauf, Ergebnis). Tagesbilanz: Zeile „Papier-Depot (je 1.000 € virtuell)“, sobald es eine Position gibt.
+Bis 10.12. 0:20 gab es noch keine gemeldete Beobachtung, daher keine nachträglichen Käufe.
+
 ## Wo was liegt
 
 - GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
@@ -72,18 +80,17 @@ Am 09.12. 20:06 live geprüft: lädt, Zahlen stimmen. Weißes Haus zuletzt 04.12
 
 1. Erledigt 09.12. 8:30: Notizen je Beobachtung live (Vorlauf 24 Std., Sonnets Eingepreist-Warnung; Spalten `vorlauf_24h`, `warnung_eingepreist`, Migration auf D1 angewendet). Berichte in den Projektdateien unter `backtest/`.
 2. Nach einigen Wochen: Papier-Bilanz getrennt nach Warnung ja/nein und Vorlauf groß/klein auswerten.
-3. Papier-Trading (Phase 3) als Vorwärtstest: jedes Live-Signal mitschreiben und nach 1 Std./1 Tag/5 Tagen auswerten; danach Dashboard
+3. Erledigt 10.12. 0:25: Papier-Depot (Phase 3) live, siehe oben. 55 Tests grün.
+4. Nach einigen Wochen: Depot-Ergebnis mit dem Backtest (−313 € bei 11 Signalen) vergleichen; erst danach über Phase 4 reden.
 
 ## Offene Punkte
 
-- Ersten automatischen Build beobachten (Bereitstellungen im Cloudflare-Dashboard).
 - Federal Register: neuester Eintrag 02.12., Weißes Haus 05.12. Beobachten, ob neue Erlasse ankommen.
-- Dashboard: Schutz überlegen (die workers.dev-Adresse ist öffentlich, dort nur Zahlen zeigen oder Zugang schützen).
+- Erste echte Depot-Position beobachten (Kauf bei Meldung, Prüfung alle 10 Minuten, Verkauf).
 - Alte Python-Version: nur noch für Notfälle, nicht gleichzeitig dauerhaft laufen lassen.
 
 ## Fragen an Paul
 
-1. Dashboard mit Login schützen (Cloudflare Access, Code per E-Mail) oder offen lassen?
-2. Papier-Depot im Dashboard (virtuell 1.000 € je Beobachtung, Stop/Ziel wie im Backtest, Gewinn/Verlust in €)?
+Keine offenen Fragen. Am 10.12. 0:14 beschlossen: Dashboard bleibt offen, Papier-Depot bauen (Paul: „1. offen lassen 2. ja“).
 
 Beschlossen am 09.12.: Live-Signale nur als Beobachtung (Paul: „okay mach das so“).
