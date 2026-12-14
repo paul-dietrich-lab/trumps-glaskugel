@@ -31,25 +31,41 @@ export function warntEingepreist(text: string): boolean {
   return /einge?prei(s|ß)t|priced[ -]?in|(bereits|schon|weitgehend) (im (kurs|preis)|erwartet|vorweggenommen|eskomptiert)/i.test(text);
 }
 
-/** beobachten = true: Hinweis statt Kaufsignal, ohne Einstieg/Stop/Ziel (Backtest Juli bis Nov 2026 ohne Vorteil). */
-export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatus: string, beobachten = false): string {
+/**
+ * Art der Meldung:
+ * - signal: Kaufsignal mit Einstieg/Stop/Ziel (nur mit MODUS = "signal")
+ * - beobachtung: Sonnet ab Score 60, ohne Kaufvorschlag (Backtest Juli bis Nov 2026 ohne Vorteil)
+ * - info_sonnet: von Sonnet geprueft, aber unter Score 60
+ * - info_haiku: marktrelevant laut Haiku, fuer Sonnet zu schwach (schnelle Einschaetzung)
+ * true/false stehen fuer beobachtung/signal (aeltere Aufrufe).
+ */
+export type Meldung = "signal" | "beobachtung" | "info_sonnet" | "info_haiku";
+
+export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatus: string, art: boolean | Meldung = false): string {
+  const modus: Meldung = art === true ? "beobachtung" : art === false ? "signal" : art;
   const t = berlin(new Date(item.publishedAt));
   let text = item.text.split(/\s+/).join(" ");
   if (text.length > 300) text = kuerze(text, 297) + "…";
-  const best = Math.max(...zeilen.map((z) => z.score));
+  const best = zeilen.length ? Math.max(...zeilen.map((z) => z.score)) : 0;
+  const kopf: Record<Meldung, string> = {
+    signal: `🔮 <b>Signal</b> · Score ${deNum(best, 0)}/100`,
+    beobachtung: `👀 <b>Beobachtung</b> · Score ${deNum(best, 0)}/100 · kein Kaufsignal`,
+    info_sonnet: `📰 <b>Info</b> · von Sonnet geprüft · Score ${deNum(best, 0)}/100, unter der Meldeschwelle`,
+    info_haiku: `📰 <b>Info</b> · marktrelevant · Score bis ${deNum(best, 0)}/100 · kein Signal`,
+  };
   const out = [
-    beobachten ? `👀 <b>Beobachtung</b> · Score ${deNum(best, 0)}/100 · kein Kaufsignal` : `🔮 <b>Signal</b> · Score ${deNum(best, 0)}/100`,
+    kopf[modus],
     `<i>${t.ddmm} ${t.hhmm} Uhr:</i> „${esc(text)}“ <a href="${esc(item.url)}">Link</a>`,
     `Art: ${ART_TEXT[a.art] ?? a.art} · ${a.neu ? "neu" : "Wiederholung"} · Themen: ${esc(a.themen.join(", "))}`,
     "",
   ];
   for (const z of zeilen) {
-    out.push(`${z.richtung === "steigt" ? "📈" : "📉"} <b>${esc(z.symbol)}</b> (${esc(z.name)}) ${z.richtung} · `
+    out.push(`${z.richtung === "steigt" ? "📈" : "📉"} <b>${esc(z.symbol)}</b> (${esc(z.name)}) ${z.richtung === "faellt" ? "fällt" : esc(z.richtung)} · `
       + `${HORIZONT_TEXT[z.horizont] ?? z.horizont} · Konfidenz ${deNum(z.konfidenz, 2)} · Score ${deNum(z.score, 0)}`);
     if (z.preis) out.push(`   Kurs ${deNum(z.preis)} · seit Post ${dePct(z.move)}`
       + `${z.vorlauf !== undefined && z.vorlauf !== null ? ` · 24 Std. davor ${dePct(z.vorlauf)}` : ""}${z.eingepreist ? " · ⚠️ schon eingepreist" : ""}`);
     else out.push("   Kurs gerade nicht abrufbar, bitte selbst prüfen");
-    if (z.vorschlag && !beobachten) {
+    if (z.vorschlag && modus === "signal") {
       const v = z.vorschlag;
       out.push(z.richtung === "steigt"
         ? `   Vorschlag: Einstieg ~${deNum(v.einstieg)} · Stop ${deNum(v.stop)} · Ziel ${deNum(v.ziel)}`
@@ -57,12 +73,20 @@ export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatu
     }
     if (!z.in_de_handelbar && z.alternative) out.push(`   In DE handelbar über: ${esc(z.alternative)}`);
   }
+  const wer = modus === "info_haiku" ? "Haiku" : "Sonnet";
   out.push("", `⚠️ <b>Hauptrisiko:</b> ${esc(a.hauptrisiko)}`);
-  if (warntEingepreist(a.hauptrisiko)) out.push("🔎 Notiz: Sonnet hält es selbst für vermutlich schon eingepreist (im Backtest bei allen Fehlsignalen).");
-  out.push(`💬 ${esc(a.begruendung)}`, `🕒 ${marktstatus}`,
-    beobachten
-      ? "<i>Nur zur Beobachtung: Im Backtest (Juli bis November 2026) hätten solche Signale Geld verloren. Ich schreibe es als Papier-Trade mit und werte es nach 1 Std., 1 Tag und 5 Tagen aus.</i>"
-      : "<i>Signal mit Unsicherheit, keine Garantie. Die Entscheidung liegt bei dir.</i>");
+  if (warntEingepreist(a.hauptrisiko)) {
+    out.push(modus === "signal" || modus === "beobachtung"
+      ? "🔎 Notiz: Sonnet hält es selbst für vermutlich schon eingepreist (im Backtest bei allen Fehlsignalen)."
+      : `🔎 Notiz: ${wer} hält es selbst für vermutlich schon eingepreist.`);
+  }
+  const fuss: Record<Meldung, string> = {
+    signal: "<i>Signal mit Unsicherheit, keine Garantie. Die Entscheidung liegt bei dir.</i>",
+    beobachtung: "<i>Nur zur Beobachtung: Im Backtest (Juli bis November 2026) hätten solche Signale Geld verloren. Ich schreibe es als Papier-Trade mit und werte es nach 1 Std., 1 Tag und 5 Tagen aus.</i>",
+    info_sonnet: "<i>Nur zur Info, kein Kaufsignal: Sonnet sieht zu wenig Konfidenz oder Neuigkeit. Werte mit „steigt“ laufen im Schatten-Depot mit.</i>",
+    info_haiku: "<i>Nur zur Info, kein Kaufsignal: schnelle Einschätzung von Haiku, nicht genau geprüft. Für eine genaue Prüfung durch Sonnet war sie zu schwach.</i>",
+  };
+  out.push(`💬 ${esc(a.begruendung)}`, `🕒 ${marktstatus}`, fuss[modus]);
   return out.join("\n");
 }
 

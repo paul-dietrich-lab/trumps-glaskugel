@@ -20,7 +20,7 @@ const ANALYSEN: Record<string, Analyse> = {
 
 const CFG: Cfg = { tageslimitEur: 0.15, usdZuEur: 0.86, minScore: 60, minKonfidenz: 0.5, schwelleProzent: 2, stopProzent: 4,
   zielFaktor: 2, maxProLauf: 3, nachbewertungStunden: [1, 24, 120], tagesbilanz: true, sonnetAbScore: 40,
-  beobachten: false };
+  beobachten: false, infoMeldungen: false };
 
 function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilterFehler?: boolean; haikuLehntAb?: string;
   analysen?: Record<string, Analyse> } = {}) {
@@ -280,5 +280,33 @@ describe("Cloud-Ablauf", () => {
     expect(await t.deps.db.prepare("SELECT status FROM depot").first<string>("status")).toBe("offen");
     expect(await t.lauf("2026-12-11T22:08:00Z")).toContain("Depot: 1 geprueft, 1 geschlossen");
     expect(await t.deps.db.prepare("SELECT status FROM depot").first<string>("status")).toBe("ohne_kurse");
+  });
+
+  it("schickt marktrelevante Posts unter der Schwelle als Info mit Einschaetzung und Kursen", async () => {
+    // 1002 mit geringer Konfidenz: Sonnet prueft, bleibt aber unter Score 60
+    const schwach = { ...ANALYSEN["1002"], instrumente: [{ ...ANALYSEN["1002"].instrumente[0], konfidenz: 0.45 }] };
+    const t = setup({ cfg: { beobachten: true, infoMeldungen: true }, analysen: { "1002": schwach } });
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    await t.lauf("2026-12-07T22:06:00Z");
+    const m = t.sent.slice(1);
+    expect(m.length).toBe(3); // 1001 Beobachtung, 1002 Info (Sonnet), 1003 Info (Haiku); 1004 Football nichts
+    expect(m[0]).toContain("👀 <b>Beobachtung</b>");
+    expect(m[1]).toContain("📰 <b>Info</b> · von Sonnet geprüft");
+    expect(m[1]).toContain("SMH");
+    expect(m[1]).toContain("In DE handelbar über: VanEck Semiconductor UCITS ETF (VVSM.DE)");
+    expect(m[2]).toContain("📰 <b>Info</b> · marktrelevant · Score bis 30/100");
+    expect(m[2]).toContain("YYY");
+    expect(m[2]).toContain("Kurs 100,50 · seit Post +0,5 % · 24 Std. davor +1,5 %");
+    expect(m[2]).toContain("schnelle Einschätzung von Haiku");
+    for (const x of m.slice(1)) {
+      expect(x).not.toContain("Vorschlag:");
+      expect(x).toContain("kein Kaufsignal");
+    }
+    // Info zaehlt nicht als gesendete Beobachtung; der Sonnet-Wert "steigt" laeuft im Schatten-Depot mit
+    const s = await t.deps.db.prepare("SELECT symbol, gesendet FROM signals ORDER BY id").all<any>();
+    expect(s.results).toEqual([{ symbol: "NVDA", gesendet: 1 }, { symbol: "SMH", gesendet: 0 }]);
+    expect(await t.deps.db.prepare("SELECT symbol FROM depot").first<string>("symbol")).toBe("SMH");
   });
 });

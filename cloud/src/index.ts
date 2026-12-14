@@ -17,7 +17,7 @@ export interface Env {
   VORFILTER_MODELL: string; ANALYSE_MODELL: string; ANALYSE_EFFORT: string;
   TAGESLIMIT_EUR: string; USD_ZU_EUR: string; MIN_SCORE: string; MIN_KONFIDENZ: string;
   EINGEPREIST_SCHWELLE_PROZENT: string; STOP_LOSS_PROZENT: string; ZIEL_FAKTOR: string;
-  MAX_EINTRAEGE_PRO_LAUF: string; NACHBEWERTUNG_STUNDEN?: string; TAGESBILANZ?: string; SONNET_AB_SCORE?: string; MODUS?: string; MONATSBUDGET_EUR?: string;
+  MAX_EINTRAEGE_PRO_LAUF: string; NACHBEWERTUNG_STUNDEN?: string; TAGESBILANZ?: string; SONNET_AB_SCORE?: string; MODUS?: string; INFO_MELDUNGEN?: string; MONATSBUDGET_EUR?: string;
 }
 
 export function cfgAus(env: Env): Cfg {
@@ -30,6 +30,7 @@ export function cfgAus(env: Env): Cfg {
     tagesbilanz: (env.TAGESBILANZ ?? "ja") !== "nein",
     sonnetAbScore: n(env.SONNET_AB_SCORE, 40),
     beobachten: (env.MODUS ?? "beobachten") !== "signal",
+    infoMeldungen: (env.INFO_MELDUNGEN ?? "ja") !== "nein",
   };
 }
 

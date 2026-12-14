@@ -147,6 +147,32 @@ describe("Kurse", () => {
   });
 });
 
+describe("Info-Meldung", () => {
+  const item = { source: "truthsocial", externalId: "9", publishedAt: "2026-12-11T17:04:58Z", text: "Holiday ceasefire agreed with Putin.",
+    url: "https://x.test/9", kind: "post", imageUrls: [] } as any;
+  const a = { themen: ["Ukraine-Krieg"], art: "meinung", neu: false, hauptrisiko: "Feuerpausen waren oft kurzlebig und sind vermutlich schon eingepreist.",
+    begruendung: "Befristete Feuerpause, keine verbindliche Maßnahme.", instrumente: [] } as any;
+  const z = { symbol: "RHM.DE", name: "Rheinmetall", richtung: "faellt", horizont: "1_tag", konfidenz: 0.55, score: 14, preis: 1650.5,
+    move: -1.2, eingepreist: false, in_de_handelbar: true, alternative: "", vorschlag: { einstieg: 1650.5, stop: 1716.52, ziel: 1518.46 }, vorlauf: 0.8 };
+  it("zeigt Haikus Einschaetzung mit Kursen, ohne Kaufvorschlag", () => {
+    const m = formatSignal(item, a, [z], "Xetra geschlossen", "info_haiku");
+    expect(m).toContain("📰 <b>Info</b> · marktrelevant · Score bis 14/100 · kein Signal");
+    expect(m).toContain("📉 <b>RHM.DE</b> (Rheinmetall) fällt · 1 Tag · Konfidenz 0,55 · Score 14");
+    expect(m).toContain("Kurs 1.650,50 · seit Post −1,2 % · 24 Std. davor +0,8 %");
+    expect(m).toContain("🔎 Notiz: Haiku hält es selbst für vermutlich schon eingepreist.");
+    expect(m).toContain("💬 Befristete Feuerpause");
+    expect(m).toContain("schnelle Einschätzung von Haiku");
+    expect(m).not.toContain("Vorschlag:");
+    expect(m).not.toContain("Backtest");
+  });
+  it("kennzeichnet Sonnet-Werte unter der Schwelle", () => {
+    const m = formatSignal(item, a, [z], "Xetra geschlossen", "info_sonnet");
+    expect(m).toContain("📰 <b>Info</b> · von Sonnet geprüft · Score 14/100, unter der Meldeschwelle");
+    expect(m).toContain("🔎 Notiz: Sonnet hält es selbst für vermutlich schon eingepreist.");
+    expect(m).not.toContain("Vorschlag:");
+  });
+});
+
 describe("Telegram-Text", () => {
   it("formatiert deutsche Zahlen", () => {
     expect(deNum(1234.5)).toBe("1.234,50");

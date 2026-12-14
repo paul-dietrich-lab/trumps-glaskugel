@@ -6,7 +6,7 @@ import { neuePosition, pruefe, type Verlauf } from "./depot";
 import type { Quote } from "./market";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "./score";
 import type { Item } from "./sources";
-import { formatSignal, type Sender, type Zeile, deNum, dePct, warntEingepreist } from "./telegram";
+import { formatSignal, type Meldung, type Sender, type Zeile, deNum, dePct, warntEingepreist } from "./telegram";
 import { berlin, berlinDay, berlinOffset, marketStatus } from "./time";
 
 export interface Cfg {
@@ -14,6 +14,7 @@ export interface Cfg {
   stopProzent: number; zielFaktor: number; maxProLauf: number; nachbewertungStunden: number[]; tagesbilanz: boolean;
   sonnetAbScore: number; // Sonnet nur, wenn Haikus Einschaetzung mindestens diesen Score erreichen koennte
   beobachten: boolean; // true: Telegram meldet nur Beobachtungen ohne Kaufvorschlag (Papier-Trading)
+  infoMeldungen: boolean; // true: auch marktrelevante Posts unter der Meldeschwelle kurz per Telegram (📰 Info)
 }
 
 export interface Deps {
@@ -182,6 +183,7 @@ export class Lauf {
     if (vp.result && !istKandidat(vp.result, cfg.sonnetAbScore)) {
       await db.insertAnalysis(DB, row.id, this.now(), vp.result, null, vp.usage.model, haikuMs);
       await db.setStatus(DB, row.id, "kein_kandidat");
+      if (cfg.infoMeldungen && vp.result.instrumente.length) await this.info(item, vp.result);
       return "kein_kandidat";
     }
     if (await this.limitErreicht()) { await db.setStatus(DB, row.id, "limit"); return "limit"; }
@@ -196,7 +198,40 @@ export class Lauf {
     const a = an.result;
     if (!a.instrumente.length) return "keine_instrumente";
 
-    const hit = await db.hitRate(DB, a.art);
+    const postZeit = new Date(item.publishedAt);
+    const { zeilen, quotes } = await this.zeilenMitKursen(item, a);
+    const ids = await db.insertSignals(DB, row.id, a.art, a.themen, this.now(), zeilen.map((z, k) => ({
+      symbol: z.symbol, name: z.name, richtung: z.richtung, horizont: z.horizont, konfidenz: z.konfidenz, score: z.score,
+      preis_beim_post: quotes[k].priceAtPost, preis_beim_signal: z.preis, bewegung_seit_post: z.move, eingepreist: z.eingepreist,
+      vorlauf_24h: z.vorlauf ?? null, warnung_eingepreist: warntEingepreist(a.hauptrisiko),
+    })));
+    zeilen.forEach((z, k) => (z.id = ids[k]));
+    // Papier-Depot: virtueller Kauf je Wert "steigt", auch unter Score 60 (Schatten-Depot). Kein echtes Geld.
+    for (const z of zeilen) {
+      if (z.richtung !== "steigt" || !z.preis) continue;
+      await db.oeffnePosition(DB, z.id!, neuePosition(z.symbol, z.preis, this.now(), z.horizont, cfg.stopProzent, cfg.zielFaktor));
+    }
+
+    const gute = zeilen.filter((z) => z.score >= cfg.minScore && z.konfidenz >= cfg.minKonfidenz).sort((x, y) => y.score - x.score);
+    if (!gute.length) {
+      if (cfg.infoMeldungen) {
+        const top = [...zeilen].sort((x, y) => y.score - x.score).slice(0, 5);
+        await this.send(formatSignal(item, a, top, marketStatus(this.now()), "info_sonnet"));
+      }
+      return "unter_schwelle";
+    }
+    if (await this.send(formatSignal(item, a, gute, marketStatus(this.now()), cfg.beobachten))) {
+      await db.markSent(DB, gute.map((z) => z.id!));
+      await db.logLatency(DB, row.id, "post_bis_nachricht", this.now().getTime() - postZeit.getTime(), this.now());
+      return "signal";
+    }
+    return "signal_nicht_gesendet";
+  }
+
+  /** Kurse zu den genannten Werten holen und Score, Bewegung seit dem Post und Vorlauf berechnen. */
+  private async zeilenMitKursen(item: Item, a: Analyse): Promise<{ zeilen: Zeile[]; quotes: Quote[] }> {
+    const { cfg } = this.d;
+    const hit = await db.hitRate(this.d.db, a.art);
     const postZeit = new Date(item.publishedAt);
     this.budget -= a.instrumente.length;
     const quotes = await Promise.all(a.instrumente.map((i) => this.d.quotes.quote(i.yahoo_symbol, postZeit, this.now())));
@@ -211,26 +246,18 @@ export class Lauf {
         vorlauf: q.vorlauf24h ?? null,
       };
     });
-    const ids = await db.insertSignals(DB, row.id, a.art, a.themen, this.now(), zeilen.map((z, k) => ({
-      symbol: z.symbol, name: z.name, richtung: z.richtung, horizont: z.horizont, konfidenz: z.konfidenz, score: z.score,
-      preis_beim_post: quotes[k].priceAtPost, preis_beim_signal: z.preis, bewegung_seit_post: z.move, eingepreist: z.eingepreist,
-      vorlauf_24h: z.vorlauf ?? null, warnung_eingepreist: warntEingepreist(a.hauptrisiko),
-    })));
-    zeilen.forEach((z, k) => (z.id = ids[k]));
-    // Papier-Depot: virtueller Kauf je Wert "steigt", auch unter Score 60 (Schatten-Depot). Kein echtes Geld.
-    for (const z of zeilen) {
-      if (z.richtung !== "steigt" || !z.preis) continue;
-      await db.oeffnePosition(DB, z.id!, neuePosition(z.symbol, z.preis, this.now(), z.horizont, cfg.stopProzent, cfg.zielFaktor));
-    }
+    return { zeilen, quotes };
+  }
 
-    const gute = zeilen.filter((z) => z.score >= cfg.minScore && z.konfidenz >= cfg.minKonfidenz).sort((x, y) => y.score - x.score);
-    if (!gute.length) return "unter_schwelle";
-    if (await this.send(formatSignal(item, a, gute, marketStatus(this.now()), cfg.beobachten))) {
-      await db.markSent(DB, gute.map((z) => z.id!));
-      await db.logLatency(DB, row.id, "post_bis_nachricht", this.now().getTime() - postZeit.getTime(), this.now());
-      return "signal";
+  /** 📰 Info zu einem marktrelevanten Post, den Haiku fuer Sonnet zu schwach fand: Einschaetzung plus aktuelle Kurse. */
+  private async info(item: Item, v: Analyse, art: Meldung = "info_haiku"): Promise<void> {
+    try {
+      const a = { ...v, instrumente: [...v.instrumente].sort((x, y) => y.konfidenz - x.konfidenz).slice(0, 5) };
+      const { zeilen } = await this.zeilenMitKursen(item, a);
+      await this.send(formatSignal(item, a, zeilen, marketStatus(this.now()), art));
+    } catch (e) {
+      console.log(`Info-Meldung fehlgeschlagen: ${(e as Error).name}: ${(e as Error).message}`);
     }
-    return "signal_nicht_gesendet";
   }
 
   /** Prueft faellige Signale nach 1 Std. / 1 Tag / 5 Tagen gegen den aktuellen Kurs. */
