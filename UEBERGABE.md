@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Donnerstag, 10.12.2026, 0:35 Uhr (Papier-Depot mit Schatten-Depot live). Nächste Sitzung: Donnerstag ab 20 Uhr.
+Stand: Montag, 14.12.2026, 11:50 Uhr (Info-Meldungen live). Nächste Sitzung: Donnerstag ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -60,6 +60,12 @@ https://glaskugel.glaskugel-cloud.workers.dev/dashboard – reines HTML ohne Skr
 Inhalt: Lauf-Status und Modus, Papier-Bilanz nach 1 Tag (groß), Kennzahlen (Einträge heute, Beobachtungen, Kosten Tag/Monat mit Balken bis `MONATSBUDGET_EUR` = 5 €), letzte Beobachtungen je Post gruppiert (Notizen + Ergebnisse 1 Std./1 Tag/5 Tage), Papier-Bilanz nach Gruppen (gemeldet, alle Sonnet-Werte, mit/ohne Eingepreist-Warnung), letzte 25 Einträge mit Haiku-Grund, Quellen, Backtest-Kurzfassung.
 Am 09.12. 20:06 live geprüft: lädt, Zahlen stimmen. Weißes Haus zuletzt 04.12. (stimmt mit whitehouse.gov überein, kein Fehler).
 Öffentlich erreichbar (nur öffentliche Posts, Einschätzungen, Kosten). Login-Schutz (Cloudflare Access) auf Wunsch.
+
+## Info-Meldungen (live seit 14.12., 11:48 Uhr)
+
+Paul (14.12.): Telegram bringt ihm zu wenig Details. Bis dahin kam außer der Tagesbilanz nichts, weil kein Post Score 60 erreicht hat.
+Jetzt schickt die Glaskugel für jeden marktrelevanten Post unter der Meldeschwelle eine „📰 Info“: Post mit Link, Art/Themen, bis 5 Werte mit Richtung, Horizont, Konfidenz, Score, Kurs, Bewegung seit Post, 24 Std. davor, DE-Alternative, Hauptrisiko, Begründung, Börsenstatus. Kein Kaufvorschlag.
+Zwei Arten: Haiku fand den Post für Sonnet zu schwach („marktrelevant · Score bis …“) oder Sonnet blieb unter 60 („von Sonnet geprüft“). Keine zusätzlichen Claude-Kosten, nur Yahoo-Abrufe. Erwartet 2 bis 3 am Tag. Abschalten: `INFO_MELDUNGEN = "nein"` in `wrangler.toml`.
 
 ## Papier-Depot (live seit 10.12., 0:25 Uhr)
 
