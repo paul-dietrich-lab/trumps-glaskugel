@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Montag, 14.12.2026, 11:50 Uhr (Info-Meldungen live). Nächste Sitzung: Donnerstag ab 20 Uhr.
+Stand: Donnerstag, 17.12.2026, 20:15 Uhr (Depot kauft zum ersten handelbaren Kurs). Nächste Sitzung: Donnerstag ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -71,6 +71,8 @@ Zwei Arten: Haiku fand den Post für Sonnet zu schwach („marktrelevant · Scor
 
 Kein echtes Geld, keine Orders. Für jeden von Sonnet genannten Wert mit Richtung „steigt“ kauft das Depot virtuell für 1.000 € zum Kurs bei der Analyse, auch unter Score 60 (Schatten-Depot, seit 10.12. 0:30, Paul: „Ja, jetzt bauen“). Ausgewertet wird getrennt: gemeldete Werte (Score ab 60, Telegram) und alle Werte. Grund: nur etwa 2 Meldungen im Monat, aber etwa 45 Sonnet-Werte (`src/depot.ts`, Tabelle `depot`, Migration `0002_depot.sql` auf D1 angewendet).
 Regeln wie die Test-Strategie im Backtest: Stop −4 %, Ziel +8 % (`STOP_LOSS_PROZENT`, `ZIEL_FAKTOR`), sonst Verkauf zur ersten Kerze nach der Haltedauer (Stunden 4 Std., 1 Tag 24 Std., mehrere Tage 72 Std., Wochen 120 Std.). 5 € Gebühr pro Order, 0,1 % Spread. Geprüft wird auf Schlusskursen (5-Minuten-Kerzen, ab 4 Tagen 30 Minuten).
+Kaufkurs (seit 17.12.): Schlusskurs der ersten Kerze, die nach dem Signal endet, aber frühestens Mo bis Fr 7:30 bis 23:00 Uhr Berliner Zeit (LS Exchange, `handelbarAb` in `src/time.ts`). Vorher galt der Kurs bei der Analyse, nachts also der US-Nachbörsenkurs, den Paul nicht handeln kann. Stop, Ziel und Haltedauer rücken mit; Spalte `einstieg_bestaetigt` (Migration `0003_einstieg.sql`, auf D1 angewendet). Die Papier-Bilanz (Treffer nach 1 Std./1 Tag/5 Tagen) misst weiter ab dem Kurs bei der Analyse, also nur die Richtung.
+Erste Positionen: 17.12. Amazon und Microsoft aus dem Post zum „White House Accord on Super Intelligence“ (Sonnet Score 55, nur Schatten-Depot).
 Alle 10 Minuten (Minute 8, 18, …) werden bis zu 8 offene Positionen gegen den Kursverlauf seit dem Kauf geprüft. Liefert Yahoo bis 3 Tage nach Ablauf der Haltedauer keinen einzigen Kurs, wird der Wert als `ohne_kurse` aussortiert. „Fällt“ wird nicht gehandelt (nur mit Hebelprodukt, gesperrt).
 Dashboard: Abschnitt „Papier-Depot“ mit zwei Kennzahl-Reihen (gemeldete Werte, alle Sonnet-Werte: geschlossen, offen, gesamt in €) und den letzten 20 Positionen (Chip „gemeldet“). Tagesbilanz: Block „📒 Papier-Depot“ mit beiden Gruppen, sobald es eine Position gibt.
 Bis 10.12. 0:20 gab es noch keine gemeldete Beobachtung, daher keine nachträglichen Käufe.
