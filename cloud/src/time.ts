@@ -67,3 +67,19 @@ export function deStatus(d: Date): string {
 }
 
 export const marketStatus = (d: Date) => `${usStatus(d)} · ${deStatus(d)}`;
+
+/**
+ * Fruehester Zeitpunkt, zu dem du handeln kannst: Mo bis Fr 7:30 bis 23:00 Uhr Berliner Zeit (LS Exchange, ohne Feiertage).
+ * Ausserhalb davon der naechste Werktag um 7:30 Uhr.
+ */
+export function handelbarAb(d: Date): Date {
+  const t = berlin(d);
+  const werktag = (w: number) => w >= 1 && w <= 5;
+  if (werktag(t.weekday) && t.minutes >= m(7, 30) && t.minutes < m(23)) return d;
+  let tag = Date.parse(`${t.date}T00:00:00Z`); // Berliner Datum
+  let wd = t.weekday;
+  if (!(werktag(wd) && t.minutes < m(7, 30))) { tag += 24 * H; wd = (wd + 1) % 7; }
+  while (!werktag(wd)) { tag += 24 * H; wd = (wd + 1) % 7; }
+  const ortszeit = new Date(tag + m(7, 30) * 60_000);
+  return new Date(ortszeit.getTime() - berlinOffset(ortszeit) * H);
+}

@@ -15,7 +15,7 @@ export interface PapierZeile { gruppe: string; werte: [PapierWert, PapierWert, P
 export interface DashPosition {
   symbol: string; name: string | null; status: string; grund: string | null; eroeffnet_at: string; einstieg: number; stop: number; ziel: number;
   bis: string; geschlossen_at: string | null; ausstieg: number | null; rendite: number | null; ergebnis_eur: number | null;
-  einsatz_eur: number; letzter_kurs: number | null; gesendet: number;
+  einsatz_eur: number; letzter_kurs: number | null; gesendet: number; einstieg_bestaetigt: number;
 }
 export interface Quelle { name: string; ok: string | null; neuester: string | null }
 
@@ -52,7 +52,7 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
     db.prepare("SELECT COALESCE(SUM(cost_eur),0) AS s FROM api_costs WHERE day>=?").bind(`${t.date.slice(0, 7)}-01`),
     db.prepare("SELECT COUNT(*) AS n FROM signals WHERE gesendet=1 AND created_at>=?").bind(new Date(now.getTime() - 7 * 86_400_000).toISOString()),
     db.prepare("SELECT d.symbol, s.name, d.status, d.grund, d.eroeffnet_at, d.einstieg, d.stop, d.ziel, d.bis, d.geschlossen_at, d.ausstieg,"
-      + " d.rendite, d.ergebnis_eur, d.einsatz_eur, d.letzter_kurs, s.gesendet FROM depot d JOIN signals s ON s.id=d.signal_id"
+      + " d.rendite, d.ergebnis_eur, d.einsatz_eur, d.letzter_kurs, s.gesendet, d.einstieg_bestaetigt FROM depot d JOIN signals s ON s.id=d.signal_id"
       + " WHERE d.status<>'ohne_kurse' ORDER BY d.status='offen' DESC, d.id DESC LIMIT 20"),
   ]) as D1Result<any>[];
 
@@ -137,14 +137,15 @@ function offenErgebnis(p: DashPosition): { rendite: number; eur: number } | null
 
 function positionZeile(p: DashPosition): string {
   const offen = p.status === "offen";
-  const e = offen ? offenErgebnis(p) : p.rendite === null ? null : { rendite: p.rendite, eur: p.ergebnis_eur ?? 0 };
-  const [klasse, text] = offen ? ["", `offen bis ${zeit(p.bis)}`] : GRUND[p.grund ?? ""] ?? ["", p.grund ?? "geschlossen"];
+  const e = offen ? (p.einstieg_bestaetigt ? offenErgebnis(p) : null) : p.rendite === null ? null : { rendite: p.rendite, eur: p.ergebnis_eur ?? 0 };
+  const wartet = offen && !p.einstieg_bestaetigt;
+  const [klasse, text] = wartet ? ["", "Kauf beim ersten handelbaren Kurs"] : offen ? ["", `offen bis ${zeit(p.bis)}`] : GRUND[p.grund ?? ""] ?? ["", p.grund ?? "geschlossen"];
   const chip = klasse ? `<span class="chip"><span class="${klasse}">${text.slice(0, 1)}</span>${esc(text.slice(1))}</span>` : `<span class="chip">${esc(text)}</span>`;
   const stand = e ? `${euroPm(e.eur)} <span class="neben">(${pct(e.rendite)})</span>` : "–";
   return `<li>
       <div class="kopfzeile"><b>${esc(p.symbol)}</b>${p.name ? ` <span class="neben">${esc(p.name)}</span>` : ""} ${chip}${p.gesendet ? ` <span class="chip">gemeldet</span>` : ""}</div>
       <div class="werte breit">
-        <div><span class="neben">Kauf ${zeit(p.eroeffnet_at)}</span><br><span class="zahl">${kurs(p.einstieg, p.einstieg)}</span></div>
+        <div><span class="neben">${wartet ? `Kurs bei Analyse ${zeit(p.eroeffnet_at)}` : `Kauf ${zeit(p.eroeffnet_at)}`}</span><br><span class="zahl">${kurs(p.einstieg, p.einstieg)}</span></div>
         <div><span class="neben">Stop / Ziel</span><br><span class="zahl">${kurs(p.stop, p.einstieg)} / ${kurs(p.ziel, p.einstieg)}</span></div>
         <div><span class="neben">${offen ? "letzter Kurs" : `Verkauf ${zeit(p.geschlossen_at)}`}</span><br>
           <span class="zahl">${kurs(offen ? p.letzter_kurs : p.ausstieg, p.einstieg)}</span></div>
@@ -335,7 +336,8 @@ a:hover{text-decoration-color:var(--ink2)}
   ${depotKpis(d.beobachten ? "Gemeldete Werte (Score ab 60)" : "Gesendete Signale (Score ab 60)", d.depot)}
   ${depotKpis("Schatten-Depot: alle Sonnet-Werte", d.depotAlle)}
   <ul class="liste depot">${depotZeilen}</ul>
-  <p class="hinweis">Kein echtes Geld. Für jeden Wert „steigt“, den Sonnet nennt, ein virtueller Kauf für ${euro(DEPOT.einsatzEur, 0)} zum Kurs bei der Analyse,
+  <p class="hinweis">Kein echtes Geld. Für jeden Wert „steigt“, den Sonnet nennt, ein virtueller Kauf für ${euro(DEPOT.einsatzEur, 0)} zum ersten Kurs, zu dem du hättest handeln können
+    (Mo bis Fr 7:30 bis 23:00 Uhr wie bei LS Exchange, nachts also erst am Morgen),
     auch unter Score 60 (Schatten-Depot, ohne Telegram). Stop −${deNum(d.stopProzent, 1)} %, Ziel +${deNum(d.stopProzent * d.zielFaktor, 1)} %, sonst Verkauf nach der Haltedauer
     (Stunden 4 Std., 1 Tag, mehrere Tage 3 Tage, Wochen 5 Tage). Pro Order ${euro(DEPOT.gebuehrProOrderEur, 0)} Gebühr und ${deNum(DEPOT.spreadProzent, 1)} % Spread, wie im Backtest.
     „Fällt“ wird nicht gehandelt (dafür bräuchte es Hebelprodukte). Werte ohne Kurse bei Yahoo werden aussortiert.</p>

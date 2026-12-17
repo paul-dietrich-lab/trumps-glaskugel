@@ -37,7 +37,8 @@ async function befuellt() {
   await oeffnePosition(db, ids[0], neuePosition("X", 10, new Date("2026-12-09T15:03:00Z"), "1_tag", 4, 2));
   await oeffnePosition(db, ids[1], neuePosition("AA", 20, new Date("2026-12-08T15:03:00Z"), "1_tag", 4, 2));
   await oeffnePosition(db, ids[3], neuePosition("NUE", 50, new Date("2026-12-08T15:03:00Z"), "1_tag", 4, 2)); // nur Schatten-Depot
-  await aktualisierePosition(db, 1, NOW, { status: "offen", letzter: 10.5 });
+  await aktualisierePosition(db, 1, NOW, { status: "offen", letzter: 10.5,
+    einstieg: { preis: 10, zeit: "2026-12-09T15:05:00Z", stop: 9.6, ziel: 10.8, bis: "2026-12-10T15:05:00Z" } });
   await aktualisierePosition(db, 3, NOW, { status: "geschlossen", grund: "ziel", ausstieg: 54.5, zeitpunkt: "2026-12-08T20:00:00Z",
     rendite: 9, ergebnisEur: 79 });
   await aktualisierePosition(db, 2, NOW, { status: "geschlossen", grund: "stop", ausstieg: 19.2, zeitpunkt: "2026-12-08T18:00:00Z",
@@ -106,5 +107,16 @@ describe("Dashboard", () => {
     expect(html).toContain("Noch keine Ergebnisse");
     expect(html).toContain("kein Lauf seit über 10 Min.");
     expect(html).toContain("Noch keine Position.");
+  });
+
+  it("zeigt Kaeufe, die auf die Handelszeit warten, ohne Ergebnis", async () => {
+    const db = await befuellt();
+    await oeffnePosition(db, 3, neuePosition("EWC", 30, new Date("2026-12-09T23:30:00Z"), "1_tag", 4, 2));
+    const d = await ladeDashboard(db, NOW, { beobachten: true, tageslimit: 0.15, monatBudget: 5 });
+    expect(d.depotAlle.offen).toBe(2);
+    expect(d.depotAlle.offenEur).toBeCloseTo(39); // nur X zaehlt, EWC hat noch keinen Kaufkurs
+    const html = renderDashboard(d, NOW);
+    expect(html).toContain("Kauf beim ersten handelbaren Kurs");
+    expect(html).toContain("Kurs bei Analyse 10.12. 00:30");
   });
 });

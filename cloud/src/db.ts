@@ -142,12 +142,17 @@ export async function oeffnePosition(db: D1Database, signalId: number, p: Omit<P
 }
 
 export async function offenePositionen(db: D1Database, limit: number): Promise<Position[]> {
-  const r = await db.prepare("SELECT id, signal_id, symbol, eroeffnet_at, einstieg, stop, ziel, einsatz_eur, bis FROM depot"
+  const r = await db.prepare("SELECT id, signal_id, symbol, eroeffnet_at, einstieg, stop, ziel, einsatz_eur, bis, einstieg_bestaetigt FROM depot"
     + " WHERE status='offen' ORDER BY geprueft_at IS NOT NULL, geprueft_at, id LIMIT ?").bind(limit).all<Position>();
   return r.results;
 }
 
 export async function aktualisierePosition(db: D1Database, id: number, now: Date, e: Pruefung): Promise<void> {
+  if (e.status !== "ohne_kurse" && e.einstieg) {
+    const k = e.einstieg;
+    await db.prepare("UPDATE depot SET einstieg=?, stop=?, ziel=?, eroeffnet_at=?, bis=?, einstieg_bestaetigt=1 WHERE id=?")
+      .bind(k.preis, k.stop, k.ziel, k.zeit, k.bis, id).run();
+  }
   if (e.status === "offen") {
     await db.prepare("UPDATE depot SET letzter_kurs=COALESCE(?,letzter_kurs), geprueft_at=? WHERE id=?").bind(e.letzter, iso(now), id).run();
   } else if (e.status === "ohne_kurse") {
@@ -166,7 +171,7 @@ export async function depotStand(db: D1Database, nurGemeldet = false): Promise<D
     + " COALESCE(SUM(d.status='offen'),0) AS offen, COALESCE(SUM(d.status='geschlossen'),0) AS geschlossen,"
     + " COALESCE(SUM(CASE WHEN d.status='geschlossen' THEN d.ergebnis_eur END),0) AS summeEur,"
     + " COALESCE(SUM(d.grund='stop'),0) AS stops, COALESCE(SUM(d.grund='ziel'),0) AS ziele,"
-    + " COALESCE(SUM(CASE WHEN d.status='offen' AND d.letzter_kurs IS NOT NULL"
+    + " COALESCE(SUM(CASE WHEN d.status='offen' AND d.einstieg_bestaetigt=1 AND d.letzter_kurs IS NOT NULL"
     + "   THEN d.einsatz_eur*((d.letzter_kurs/d.einstieg-1)*100-?)/100-?*2 END),0) AS offenEur"
     + " FROM depot d JOIN signals s ON s.id=d.signal_id WHERE (?=0 OR s.gesendet=1)")
     .bind(DEPOT.spreadProzent, DEPOT.gebuehrProOrderEur, nurGemeldet ? 1 : 0).first<DepotStand>();

@@ -40,6 +40,6 @@ CREATE TABLE IF NOT EXISTS depot (
   id INTEGER PRIMARY KEY, signal_id INTEGER NOT NULL UNIQUE, eroeffnet_at TEXT NOT NULL, symbol TEXT NOT NULL,
   einstieg REAL NOT NULL, stop REAL NOT NULL, ziel REAL NOT NULL, einsatz_eur REAL NOT NULL, bis TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'offen', geschlossen_at TEXT, ausstieg REAL, grund TEXT, rendite REAL, ergebnis_eur REAL,
-  letzter_kurs REAL, geprueft_at TEXT
+  letzter_kurs REAL, geprueft_at TEXT, einstieg_bestaetigt INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_depot_status ON depot(status);

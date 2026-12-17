@@ -250,21 +250,25 @@ describe("Cloud-Ablauf", () => {
       expect.objectContaining({ symbol: "INTC", einstieg: 100.5, status: "offen", gesendet: 0 }),
     ]); // "faellt" (NVDA) nicht
 
-    // Minute 8: Kurse seit dem Kauf pruefen; erst noch zwischen Stop und Ziel
-    const ab = Date.parse("2026-12-07T22:05:00Z") / 1000;
-    t.kerzen.verlauf = () => ({ t: [ab], c: [104], step: 300 });
+    // Minute 8: Kurse pruefen. Gemeldet um 23:04 Uhr Berlin, kaufen kannst du erst ab 7:30 Uhr: noch keine Kurse
     expect(await t.lauf("2026-12-07T22:08:00Z")).toContain("Depot: 2 geprueft, 0 geschlossen");
-    expect(await t.deps.db.prepare("SELECT letzter_kurs FROM depot WHERE symbol='SMH'").first<number>("letzter_kurs")).toBe(104);
-    t.kerzen.verlauf = (symbol) => ({ t: [ab, ab + 300], c: symbol === "SMH" ? [104, 109] : [99, 96], step: 300 });
-    await t.lauf("2026-12-07T22:10:00Z"); // keine Depot-Minute
-    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(2);
-    expect(await t.lauf("2026-12-07T22:18:00Z")).toContain("Depot: 2 geprueft, 2 geschlossen");
+    expect(await t.deps.db.prepare("SELECT COUNT(*) AS n FROM depot WHERE einstieg_bestaetigt=0").first<number>("n")).toBe(2);
+    // Am naechsten Morgen: erste Kerze ab 7:30 Uhr (6:30 UTC) ist der Kauf
+    const ab = Date.parse("2026-12-08T06:30:00Z") / 1000;
+    t.kerzen.verlauf = () => ({ t: [ab], c: [100.5], step: 300 });
+    await t.lauf("2026-12-08T06:38:00Z");
+    expect(await t.deps.db.prepare("SELECT einstieg, eroeffnet_at, bis, einstieg_bestaetigt, letzter_kurs FROM depot WHERE symbol='SMH'").first<any>())
+      .toEqual({ einstieg: 100.5, eroeffnet_at: "2026-12-08T06:35:00.000Z", bis: "2026-12-09T06:35:00.000Z", einstieg_bestaetigt: 1, letzter_kurs: 100.5 });
+    t.kerzen.verlauf = (symbol) => ({ t: [ab, ab + 300, ab + 600], c: symbol === "SMH" ? [100.5, 104, 109] : [100.5, 99, 96], step: 300 });
+    await t.lauf("2026-12-08T06:40:00Z"); // keine Depot-Minute
+    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(4);
+    expect(await t.lauf("2026-12-08T06:48:00Z")).toContain("Depot: 2 geprueft, 2 geschlossen");
     const zu = await t.deps.db.prepare("SELECT symbol, status, grund, ausstieg, geschlossen_at, ergebnis_eur FROM depot ORDER BY id").all<any>();
-    expect(zu.results[0]).toMatchObject({ symbol: "SMH", status: "geschlossen", grund: "ziel", ausstieg: 109, geschlossen_at: "2026-12-07T22:15:00.000Z" });
+    expect(zu.results[0]).toMatchObject({ symbol: "SMH", status: "geschlossen", grund: "ziel", ausstieg: 109, geschlossen_at: "2026-12-08T06:45:00.000Z" });
     expect(zu.results[0].ergebnis_eur).toBeCloseTo(1000 * ((109 / 100.5 - 1) * 100 - 0.1) / 100 - 10, 6); // etwa +73,58 EUR
     expect(zu.results[1]).toMatchObject({ symbol: "INTC", status: "geschlossen", grund: "stop", ausstieg: 96 }); // etwa -55,78 EUR
-    await t.lauf("2026-12-07T22:28:00Z");
-    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(4); // geschlossene Positionen nicht mehr abrufen
+    await t.lauf("2026-12-08T06:58:00Z");
+    expect(t.calls.filter((c) => c.startsWith("verlauf")).length).toBe(6); // geschlossene Positionen nicht mehr abrufen
 
     await t.lauf("2026-12-08T21:00:00Z"); // 22:00 Berlin
     const b = t.sent.filter((s) => s.includes("Tagesbilanz"));
