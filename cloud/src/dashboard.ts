@@ -337,7 +337,7 @@ a:hover{text-decoration-color:var(--ink2)}
   ${depotKpis("Schatten-Depot: alle Sonnet-Werte", d.depotAlle)}
   <ul class="liste depot">${depotZeilen}</ul>
   <p class="hinweis">Kein echtes Geld. Für jeden Wert „steigt“, den Sonnet nennt, ein virtueller Kauf für ${euro(DEPOT.einsatzEur, 0)} zum ersten Kurs, zu dem du hättest handeln können
-    (Mo bis Fr 7:30 bis 23:00 Uhr wie bei LS Exchange, nachts also erst am Morgen),
+    (Mo bis Fr 7:30 bis 23:00 Uhr wie bei LS Exchange, nachts und an Feiertagen also erst am nächsten Handelstag; das gilt auch für den Verkauf),
     auch unter Score 60 (Schatten-Depot, ohne Telegram). Stop −${deNum(d.stopProzent, 1)} %, Ziel +${deNum(d.stopProzent * d.zielFaktor, 1)} %, sonst Verkauf nach der Haltedauer
     (Stunden 4 Std., 1 Tag, mehrere Tage 3 Tage, Wochen 5 Tage). Pro Order ${euro(DEPOT.gebuehrProOrderEur, 0)} Gebühr und ${deNum(DEPOT.spreadProzent, 1)} % Spread, wie im Backtest.
     „Fällt“ wird nicht gehandelt (dafür bräuchte es Hebelprodukte). Werte ohne Kurse bei Yahoo werden aussortiert.</p>

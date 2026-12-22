@@ -47,39 +47,80 @@ export const berlinDay = (d: Date) => berlin(d).date;
 
 const m = (h: number, min = 0) => h * 60 + min;
 
-/** Grobe Handelszeiten ohne Feiertage, nur fuer die Anzeige in der Nachricht. */
+/** Ostersonntag (Gregorianischer Kalender, Verfahren nach Butcher), UTC-Mitternacht. */
+function ostern(y: number): number {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const g = Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3);
+  const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  return Date.UTC(y, Math.floor(n / 31) - 1, (n % 31) + 1);
+}
+
+/** Handelsfreie Tage bei LS Exchange und Tradegate (ohne Wochenenden). `date` ist das Berliner Datum. */
+export function deFeiertag(date: string): boolean {
+  if (["01-01", "05-01", "12-24", "12-25", "12-26", "12-31"].includes(date.slice(5))) return true;
+  const abstand = (Date.parse(`${date}T00:00:00Z`) - ostern(Number(date.slice(0, 4)))) / (24 * H);
+  return abstand === -2 || abstand === 1; // Karfreitag, Ostermontag
+}
+
+/** Boersenfeiertage der NYSE. `date` ist das New Yorker Datum. */
+export function usFeiertag(date: string): boolean {
+  const t = Date.parse(`${date}T00:00:00Z`);
+  const [y, mo, tag] = date.split("-").map(Number);
+  const wd = new Date(t).getUTCDay();
+  if (t - ostern(y) === -2 * 24 * H) return true; // Karfreitag
+  // Feste Tage: am Sonntag wird Montag nachgeholt, am Samstag Freitag vorgezogen (Neujahr nicht).
+  const fest = (d: string) => ["01-01", "06-19", "07-04", "12-25"].includes(d);
+  const mmdd = (ms: number) => new Date(ms).toISOString().slice(5, 10);
+  if (fest(mmdd(t)) || (wd === 1 && fest(mmdd(t - 24 * H)))) return true;
+  if (wd === 5 && mo !== 12 && fest(mmdd(t + 24 * H))) return true;
+  if (wd === 5 && mo === 12 && tag === 24) return true;
+  const woche = Math.ceil(tag / 7);
+  if (wd === 1) return ((mo === 1 || mo === 2) && woche === 3) || (mo === 5 && tag > 24) || (mo === 9 && woche === 1);
+  return wd === 4 && mo === 11 && woche === 4; // Thanksgiving
+}
+
+/** Grobe Handelszeiten, nur fuer die Anzeige in der Nachricht (verkuerzte US-Tage sind nicht beruecksichtigt). */
 export function usStatus(d: Date): string {
   const t = local(d, newYorkOffset(d));
   if (t.weekday === 0 || t.weekday === 6) return "US-Börse: Wochenende";
+  if (usFeiertag(t.date)) return "US-Börse: Feiertag";
   if (t.minutes >= m(9, 30) && t.minutes < m(16)) return "US-Börse: offen";
   if (t.minutes >= m(4) && t.minutes < m(9, 30)) return "US-Börse: vorbörslich";
   if (t.minutes >= m(16) && t.minutes < m(20)) return "US-Börse: nachbörslich";
   return "US-Börse: geschlossen";
 }
 
+const istWerktag = (weekday: number) => weekday >= 1 && weekday <= 5;
+/** Am 30.12. schliessen die deutschen Handelsplaetze schon um 14 Uhr. */
+const schluss = (date: string, sonst: number) => (date.endsWith("12-30") ? m(14) : sonst);
+
 export function deStatus(d: Date): string {
   const t = berlin(d);
-  const werktag = t.weekday >= 1 && t.weekday <= 5;
-  if (werktag && t.minutes >= m(8) && t.minutes < m(22)) return "Tradegate/LS: offen";
-  if (werktag && ((t.minutes >= m(7, 30) && t.minutes < m(8)) || (t.minutes >= m(22) && t.minutes < m(23))))
-    return "LS Exchange: offen (breitere Spreads)";
+  if (istWerktag(t.weekday) && deFeiertag(t.date)) return "Tradegate/LS: Feiertag";
+  if (handelbar(d)) return t.minutes >= m(8) && t.minutes < m(22) ? "Tradegate/LS: offen" : "LS Exchange: offen (breitere Spreads)";
   return "Tradegate/LS: geschlossen";
 }
 
 export const marketStatus = (d: Date) => `${usStatus(d)} · ${deStatus(d)}`;
 
-/**
- * Fruehester Zeitpunkt, zu dem du handeln kannst: Mo bis Fr 7:30 bis 23:00 Uhr Berliner Zeit (LS Exchange, ohne Feiertage).
- * Ausserhalb davon der naechste Werktag um 7:30 Uhr.
- */
-export function handelbarAb(d: Date): Date {
+/** Kannst du jetzt handeln? Mo bis Fr 7:30 bis 23:00 Uhr Berliner Zeit (LS Exchange), nicht an deutschen Boersenfeiertagen. */
+export function handelbar(d: Date): boolean {
   const t = berlin(d);
-  const werktag = (w: number) => w >= 1 && w <= 5;
-  if (werktag(t.weekday) && t.minutes >= m(7, 30) && t.minutes < m(23)) return d;
+  return istWerktag(t.weekday) && !deFeiertag(t.date) && t.minutes >= m(7, 30) && t.minutes < schluss(t.date, m(23));
+}
+
+/** Fruehester Zeitpunkt, zu dem du handeln kannst: sofort oder am naechsten Handelstag um 7:30 Uhr. */
+export function handelbarAb(d: Date): Date {
+  if (handelbar(d)) return d;
+  const t = berlin(d);
   let tag = Date.parse(`${t.date}T00:00:00Z`); // Berliner Datum
-  let wd = t.weekday;
-  if (!(werktag(wd) && t.minutes < m(7, 30))) { tag += 24 * H; wd = (wd + 1) % 7; }
-  while (!werktag(wd)) { tag += 24 * H; wd = (wd + 1) % 7; }
-  const ortszeit = new Date(tag + m(7, 30) * 60_000);
-  return new Date(ortszeit.getTime() - berlinOffset(ortszeit) * H);
+  if (t.minutes >= m(7, 30)) tag += 24 * H;
+  for (;;) {
+    const ortszeit = new Date(tag + m(7, 30) * 60_000);
+    const start = new Date(ortszeit.getTime() - berlinOffset(ortszeit) * H);
+    if (handelbar(start)) return start;
+    tag += 24 * H;
+  }
 }

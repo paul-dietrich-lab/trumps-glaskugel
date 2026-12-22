@@ -2,7 +2,7 @@
 // Ausgewertet wird getrennt: gemeldete Werte (Score ab 60, per Telegram) und alle Werte (Schatten-Depot).
 // Kein echtes Geld, keine Orders. "faellt" wird nicht gehandelt (Leerverkauf nur mit Hebelprodukt, gesperrt).
 
-import { handelbarAb } from "./time";
+import { handelbar, handelbarAb } from "./time";
 
 export const DEPOT = { einsatzEur: 1000, gebuehrProOrderEur: 5, spreadProzent: 0.1 };
 /** Haltedauer je Horizont in Stunden (wie im Backtest). */
@@ -35,9 +35,10 @@ export function ergebnisEur(einsatz: number, renditeProzent: number): number {
 
 /**
  * Kauf zum ersten Kurs, zu dem du hattest handeln koennen: Kerze, die nach dem Signal endet, aber fruehestens
- * ab Mo bis Fr 7:30 Uhr (nachts oder am Wochenende also erst am naechsten Werktag). Danach die Kerzen der Reihe
- * nach (Schlusskurse, wie im Backtest): zuerst Stop oder Ziel erreicht, sonst Verkauf zur ersten Kerze, die nach
- * Ende der Haltedauer endet. Fehlen Kurse (Boerse zu), bleibt die Position offen; ganz ohne Kurse wird sie spaeter aussortiert.
+ * ab Mo bis Fr 7:30 Uhr (nachts, am Wochenende oder Feiertag also erst am naechsten Handelstag). Danach die Kerzen
+ * der Reihe nach (Schlusskurse, wie im Backtest): zuerst Stop oder Ziel erreicht, sonst Verkauf zur ersten Kerze, die
+ * nach Ende der Haltedauer endet. Auch verkauft wird nur, wenn du handeln kannst (nicht in der US-Nachboerse nach
+ * 23 Uhr). Fehlen Kurse (Boerse zu), bleibt die Position offen; ganz ohne Kurse wird sie spaeter aussortiert.
  */
 export function pruefe(pos: Position, v: Verlauf | null, jetzt: Date): Pruefung {
   v ??= { t: [], c: [], step: 300 };
@@ -47,9 +48,10 @@ export function pruefe(pos: Position, v: Verlauf | null, jetzt: Date): Pruefung 
   let ab = 0;
   if (!pos.einstieg_bestaetigt) {
     const handel = handelbarAb(new Date(pos.eroeffnet_at)).getTime() / 1000;
-    const e = v.t.findIndex((t) => t + v.step > handel);
+    const e = v.t.findIndex((t) => t + v.step > handel && handelbar(new Date(Math.min((t + v.step) * 1000, jetzt.getTime()))));
     if (e < 0) {
-      if (jetzt.getTime() / 1000 > Date.parse(pos.bis) / 1000 + OHNE_KURSE_NACH_STD * 3600) return { status: "ohne_kurse" };
+      const frist = Math.max(Date.parse(pos.bis) / 1000, handel) + OHNE_KURSE_NACH_STD * 3600; // lange Feiertage zaehlen nicht mit
+      if (jetzt.getTime() / 1000 > frist) return { status: "ohne_kurse" };
       return { status: "offen", letzter: null };
     }
     const preis = v.c[e];
@@ -73,9 +75,8 @@ export function pruefe(pos: Position, v: Verlauf | null, jetzt: Date): Pruefung 
       return { status: "geschlossen" as const, grund, ausstieg: c, zeitpunkt: new Date(Math.min(ende * 1000, jetzt.getTime())).toISOString(),
         rendite, ergebnisEur: ergebnisEur(p.einsatz_eur, rendite), ...(einstieg ? { einstieg } : {}) };
     };
-    if (c <= p.stop) return zu("stop");
-    if (c >= p.ziel) return zu("ziel");
-    if (ende >= bis) return zu("zeit");
+    const grund = c <= p.stop ? "stop" : c >= p.ziel ? "ziel" : ende >= bis ? "zeit" : null;
+    if (grund && handelbar(new Date(Math.min(ende * 1000, jetzt.getTime())))) return zu(grund);
   }
   if (letzter === null && jetzt.getTime() / 1000 > bis + OHNE_KURSE_NACH_STD * 3600) return { status: "ohne_kurse" };
   return { status: "offen", letzter, ...(einstieg ? { einstieg } : {}) };

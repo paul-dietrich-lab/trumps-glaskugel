@@ -7,7 +7,7 @@ import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
 import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
 import { deNum, dePct, formatSignal, warntEingepreist } from "../src/telegram";
 import { kuerze, sauber } from "../src/text";
-import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus } from "../src/time";
+import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus, usFeiertag } from "../src/time";
 import { readFixture } from "./d1shim";
 
 describe("Quellen", () => {
@@ -55,6 +55,18 @@ describe("Zeit und Handelszeiten", () => {
     expect(deStatus(new Date("2026-12-08T21:30:00Z"))).toBe("LS Exchange: offen (breitere Spreads)");
     expect(deStatus(new Date("2026-12-08T10:00:00Z"))).toBe("Tradegate/LS: offen");
     expect(berlin(new Date("2026-12-08T07:39:00Z")).hhmm).toBe("08:39");
+  });
+
+  it("kennt Boersenfeiertage", () => {
+    expect(deStatus(new Date("2026-12-24T10:00:00Z"))).toBe("Tradegate/LS: Feiertag");
+    expect(usStatus(new Date("2026-12-24T15:00:00Z"))).toBe("US-Börse: offen");
+    expect(usStatus(new Date("2026-12-25T15:00:00Z"))).toBe("US-Börse: Feiertag");
+    expect(deStatus(new Date("2026-12-30T14:00:00Z"))).toBe("Tradegate/LS: geschlossen");
+    const us = (von: string, tage: number) => Array.from({ length: tage }, (_, i) => new Date(Date.parse(von) + i * 86400_000).toISOString().slice(0, 10))
+      .filter((d) => usFeiertag(d) && ![0, 6].includes(new Date(d).getUTCDay()));
+    // Amtliche NYSE-Liste 2026 und 2027
+    expect(us("2026-01-01", 365)).toEqual(["2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25"]);
+    expect(us("2027-01-01", 365)).toEqual(["2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"]);
   });
 
   it("verteilt die Quellen auf die Minuten", () => {
