@@ -6,7 +6,7 @@ import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
 import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
 import { deNum, dePct, formatSignal, warntEingepreist } from "../src/telegram";
-import { kuerze, sauber } from "../src/text";
+import { kuerze, nurMedien, sauber } from "../src/text";
 import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus, usFeiertag } from "../src/time";
 import { readFixture } from "./d1shim";
 
@@ -176,6 +176,14 @@ describe("Info-Meldung", () => {
     expect(m).toContain("schnelle Einschätzung von Haiku");
     expect(m).not.toContain("Vorschlag:");
     expect(m).not.toContain("Backtest");
+  });
+  it("zeigt Bild-Posts lesbar statt als View image", () => {
+    const m = formatSignal({ ...item, text: "View image" }, a, [z], "Xetra geschlossen", "info_haiku");
+    expect(m).toContain('Uhr:</i> Bild ohne Text, Inhalt siehe 💬 <a href="https://x.test/9">Link</a>');
+    expect(nurMedien("View image\nView image")).toBe("Bilder ohne Text");
+    expect(nurMedien("View video")).toBe("Video ohne Text");
+    expect(nurMedien("Great day! View image")).toBeNull();
+    expect(nurMedien("")).toBeNull();
   });
   it("kennzeichnet Sonnet-Werte unter der Schwelle", () => {
     const m = formatSignal(item, a, [z], "Xetra geschlossen", "info_sonnet");

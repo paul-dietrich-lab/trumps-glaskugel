@@ -3,7 +3,7 @@ import type { Analyse } from "./claude";
 import type { Item } from "./sources";
 import type { Vorschlag } from "./score";
 import { berlin } from "./time";
-import { kuerze } from "./text";
+import { kuerze, nurMedien } from "./text";
 
 const HORIZONT_TEXT: Record<string, string> = { stunden: "Stunden", "1_tag": "1 Tag", mehrere_tage: "mehrere Tage", wochen: "Wochen" };
 const ART_TEXT: Record<string, string> = { meinung: "Meinung", drohung: "Drohung",
@@ -46,6 +46,8 @@ export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatu
   const t = berlin(new Date(item.publishedAt));
   let text = item.text.split(/\s+/).join(" ");
   if (text.length > 300) text = kuerze(text, 297) + "…";
+  const medien = nurMedien(item.text);
+  const zitat = medien ? `${medien}, Inhalt siehe 💬` : `„${esc(text)}“`;
   const best = zeilen.length ? Math.max(...zeilen.map((z) => z.score)) : 0;
   const kopf: Record<Meldung, string> = {
     signal: `🔮 <b>Signal</b> · Score ${deNum(best, 0)}/100`,
@@ -55,7 +57,7 @@ export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatu
   };
   const out = [
     kopf[modus],
-    `<i>${t.ddmm} ${t.hhmm} Uhr:</i> „${esc(text)}“ <a href="${esc(item.url)}">Link</a>`,
+    `<i>${t.ddmm} ${t.hhmm} Uhr:</i> ${zitat} <a href="${esc(item.url)}">Link</a>`,
     `Art: ${ART_TEXT[a.art] ?? a.art} · ${a.neu ? "neu" : "Wiederholung"} · Themen: ${esc(a.themen.join(", "))}`,
     "",
   ];

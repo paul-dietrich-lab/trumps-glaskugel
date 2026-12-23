@@ -18,3 +18,11 @@ export function kuerze(text: string, max: number): string {
   if (letztes >= 0xd800 && letztes <= 0xdbff) s = s.slice(0, -1);
   return s;
 }
+
+/** trumpstruth.org schreibt bei Posts ohne Text nur "View image" oder "View video". Fuer dich lesbar machen, sonst null. */
+export function nurMedien(text: string): string | null {
+  const teile = text.trim().toLowerCase().split(/\s*\n\s*/);
+  if (!teile.every((t) => t === "view image" || t === "view video")) return null;
+  if (teile.includes("view video")) return "Video ohne Text";
+  return teile.length > 1 ? "Bilder ohne Text" : "Bild ohne Text";
+}

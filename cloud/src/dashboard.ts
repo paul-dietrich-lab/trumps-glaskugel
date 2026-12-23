@@ -3,6 +3,7 @@
 import { depotStand, getState, tagesBilanz, type Bilanz, type DepotStand } from "./db";
 import { DEPOT } from "./depot";
 import { deNum, dePct, esc } from "./telegram";
+import { nurMedien } from "./text";
 import { berlin, berlinOffset } from "./time";
 
 export interface DashPost { source: string; published_at: string; text: string; url: string; status: string; grund: string | null }
@@ -199,7 +200,7 @@ export function renderDashboard(d: DashDaten, now: Date): string {
       </div>`;
   const beobZeilen = gruppen.length
     ? gruppen.map((g) => `<li>
-        <div class="text"><span class="neben">${zeit(g[0].published_at)}</span> <a href="${esc(g[0].url)}" rel="noreferrer">${esc(kurz(g[0].text, 160) || "(nur Bild oder Link)")}</a></div>
+        <div class="text"><span class="neben">${zeit(g[0].published_at)}</span> <a href="${esc(g[0].url)}" rel="noreferrer">${esc(nurMedien(g[0].text) ?? (kurz(g[0].text, 160) || "(nur Bild oder Link)"))}</a></div>
         ${g.map(wertZeile).join("")}
       </li>`).join("")
     : `<li class="leer">Noch keine Beobachtung gemeldet. Sie erscheinen hier, sobald Sonnet einen Wert ab Score 60 findet.</li>`;
@@ -207,7 +208,7 @@ export function renderDashboard(d: DashDaten, now: Date): string {
   const postZeilen = d.posts.map((p) => `<li>
       <div class="kopfzeile"><span class="neben">${zeit(p.published_at)} · ${esc(QUELLE_TEXT[p.source] ?? p.source)}</span>
         <span class="chip">${esc(STATUS_TEXT[p.status] ?? p.status)}</span></div>
-      <div class="text"><a href="${esc(p.url)}" rel="noreferrer">${esc(kurz(p.text, 200) || "(nur Bild oder Link)")}</a></div>
+      <div class="text"><a href="${esc(p.url)}" rel="noreferrer">${esc(nurMedien(p.text) ?? (kurz(p.text, 200) || "(nur Bild oder Link)"))}</a></div>
       ${p.grund ? `<div class="neben">Haiku: ${esc(kurz(String(p.grund), 160))}</div>` : ""}
     </li>`).join("");
 

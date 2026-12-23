@@ -65,6 +65,7 @@ Am 09.12. 20:06 live geprüft: lädt, Zahlen stimmen. Weißes Haus zuletzt 04.12
 
 Paul (14.12.): Telegram bringt ihm zu wenig Details. Bis dahin kam außer der Tagesbilanz nichts, weil kein Post Score 60 erreicht hat.
 Jetzt schickt die Glaskugel für jeden marktrelevanten Post unter der Meldeschwelle eine „📰 Info“: Post mit Link, Art/Themen, bis 5 Werte mit Richtung, Horizont, Konfidenz, Score, Kurs, Bewegung seit Post, 24 Std. davor, DE-Alternative, Hauptrisiko, Begründung, Börsenstatus. Kein Kaufvorschlag.
+Posts nur mit Bild oder Video erscheinen seit 23.12. als „Bild ohne Text, Inhalt siehe 💬“ statt „View image“ (`nurMedien` in `src/text.ts`, auch im Dashboard).
 Zwei Arten: Haiku fand den Post für Sonnet zu schwach („marktrelevant · Score bis …“) oder Sonnet blieb unter 60 („von Sonnet geprüft“). Keine zusätzlichen Claude-Kosten, nur Yahoo-Abrufe. Erwartet 2 bis 3 am Tag. Abschalten: `INFO_MELDUNGEN = "nein"` in `wrangler.toml`.
 
 ## Quelle trumpstruth.org: HTTP 429
