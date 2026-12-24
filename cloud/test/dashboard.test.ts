@@ -31,7 +31,7 @@ async function befuellt() {
   ]);
   await markSent(db, [ids[0], ids[1]]);
   const chk = (i: number, h: number, r: number) =>
-    insertCheck(db, { id: ids[i], symbol: "", richtung: "steigt", preis_beim_signal: 10, stunden: h }, NOW, 10, r);
+    insertCheck(db, { id: ids[i], symbol: "", richtung: "steigt", preis_beim_signal: 10, created_at: "2026-12-07T22:04:00Z", stunden: h }, NOW, 10, r);
   await chk(0, 1, 0.4); await chk(0, 24, -2.1); await chk(1, 24, 1.5); await chk(2, 24, 0.3);
   // Papier-Depot: X offen (letzter Kurs 10,5), AA am Stop verkauft
   await oeffnePosition(db, ids[0], neuePosition("X", 10, new Date("2026-12-09T15:03:00Z"), "1_tag", 4, 2));

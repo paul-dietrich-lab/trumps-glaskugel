@@ -3,7 +3,7 @@ import type { Analyse, Usage, Vorpruefung } from "./claude";
 import { kostenEur } from "./costs";
 import * as db from "./db";
 import { neuePosition, pruefe, type Verlauf } from "./depot";
-import type { Quote } from "./market";
+import { ersterKursAb, type Quote } from "./market";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "./score";
 import type { Item } from "./sources";
 import { formatSignal, type Meldung, type Sender, type Zeile, deNum, dePct, warntEingepreist } from "./telegram";
@@ -25,7 +25,6 @@ export interface Deps {
   };
   quotes: {
     quote(symbol: string, postTime: Date, now?: Date): Promise<Quote>;
-    priceNow(symbol: string): Promise<number | null>;
     verlauf(symbol: string, seit: Date, now?: Date): Promise<Verlauf | null>;
   };
   telegram: Sender;
@@ -39,6 +38,9 @@ const MAX_ALTER_STD: Record<Item["source"], number> = { truthsocial: 6, whitehou
 // Externe Abrufe pro Lauf: Cloudflare Free erlaubt 50, wir bleiben darunter.
 const BUDGET = 44;
 const PRO_EINTRAG = 9; // Vorpruefung + Analyse + bis zu 6 Kurse + Telegram
+
+/** So lange wartet eine Nachbewertung auf den ersten Kurs (Wochenende, Feiertage). */
+const NACHBEWERTUNG_WARTEN_STD = 120;
 
 /** Euro mit Vorzeichen, z. B. "+12,30 €" oder "−8,00 €". */
 export function deEuro(x: number): string {
@@ -261,19 +263,28 @@ export class Lauf {
   }
 
   /** Prueft faellige Signale nach 1 Std. / 1 Tag / 5 Tagen gegen den aktuellen Kurs. */
+  /**
+   * Papier-Bilanz: Kurs 1 Std., 1 Tag und 5 Tage nach der Analyse, wie im Backtest zur ersten Kerze danach. Solange die
+   * Boerse zu ist, wird gewartet (sonst zaehlte ein unveraenderter Kurs als falsch), nach 5 Tagen ohne Kurs nicht mehr.
+   */
   async nachbewertung(): Promise<number> {
     const DB = this.d.db;
-    const n = Math.min(10, this.budget - 2);
+    const n = Math.min(8, this.budget - 2);
     if (n <= 0) return 0;
-    const faellig = await db.dueChecks(DB, this.now(), this.d.cfg.nachbewertungStunden, n);
+    const jetzt = this.now();
+    const faellig = await db.dueChecks(DB, jetzt, this.d.cfg.nachbewertungStunden, n);
     this.budget -= faellig.length;
-    const preise = await Promise.all(faellig.map((c) => this.d.quotes.priceNow(c.symbol)));
+    const verlaeufe = await Promise.all(faellig.map((c) => this.d.quotes.verlauf(c.symbol, new Date(c.created_at), jetzt).catch(() => null)));
+    let fertig = 0;
     for (const [k, c] of faellig.entries()) {
-      const p = preise[k];
-      await db.insertCheck(DB, c, this.now(), p, p === null ? null : renditeInRichtung(c.preis_beim_signal, p, c.richtung));
+      const ab = new Date(Date.parse(c.created_at) + c.stunden * 3600_000);
+      const p = ersterKursAb(verlaeufe[k], ab, jetzt);
+      if (p === null && jetzt.getTime() - ab.getTime() < NACHBEWERTUNG_WARTEN_STD * 3600_000) continue;
+      await db.insertCheck(DB, c, jetzt, p, p === null ? null : renditeInRichtung(c.preis_beim_signal, p, c.richtung));
+      fertig++;
     }
-    if (faellig.length) this.log.push(`${faellig.length} Nachbewertungen`);
-    return faellig.length;
+    if (fertig) this.log.push(`${fertig} Nachbewertungen`);
+    return fertig;
   }
 
   /** Prueft offene Papier-Positionen gegen den Kursverlauf seit dem Kauf: Stop, Ziel oder Ende der Haltedauer. */

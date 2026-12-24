@@ -56,7 +56,6 @@ function setup(opts: { cfg?: Partial<Cfg>; feed?: () => Promise<Item[]>; vorfilt
         const now = symbol === "NVDA" ? 99 : 100.5;
         return { symbol, priceAtPost: 100, priceNow: now, movePct: now - 100, vorlauf24h: 1.5 };
       },
-      async priceNow() { return 101; },
       async verlauf(symbol, seit) { calls.push(`verlauf ${symbol}`); return kerzen.verlauf(symbol, seit); },
     },
     telegram: { async send(t) { sent.push(t); return true; } },
@@ -111,14 +110,29 @@ describe("Cloud-Ablauf", () => {
     await t.lauf("2026-12-07T22:08:00Z");
     expect(t.calls.filter((c) => c.startsWith("vorpruefung")).length).toBe(4);
 
-    // Nachbewertung 1 Std. spaeter (Minute 6 bzw. 36)
-    const nb = await t.lauf("2026-12-07T23:06:00Z");
+    // Nachbewertung 1 Std. spaeter (Minute 6 bzw. 36): bei geschlossener Boerse warten, dann zum ersten Kurs
+    t.kerzen.verlauf = () => ({ t: [Date.parse("2026-12-07T21:55:00Z") / 1000], c: [100.5], step: 300 });
+    expect((await t.lauf("2026-12-07T23:06:00Z")).join()).not.toContain("Nachbewertungen");
+    t.kerzen.verlauf = () => ({ t: [Date.parse("2026-12-07T21:55:00Z") / 1000, Date.parse("2026-12-08T09:00:00Z") / 1000], c: [100.5, 101], step: 300 });
+    const nb = await t.lauf("2026-12-08T09:06:00Z");
     expect(nb).toContain("2 Nachbewertungen");
     const checks = await t.deps.db.prepare("SELECT s.symbol, c.treffer FROM signal_checks c JOIN signals s ON s.id=c.signal_id ORDER BY s.id")
       .all<any>();
     expect(checks.results).toEqual([{ symbol: "NVDA", treffer: 0 }, { symbol: "SMH", treffer: 1 }]);
-    await t.lauf("2026-12-07T23:36:00Z");
+    await t.lauf("2026-12-08T09:36:00Z");
     expect((await t.deps.db.prepare("SELECT COUNT(*) AS n FROM signal_checks").first<number>("n"))).toBe(2);
+  });
+
+  it("gibt eine Nachbewertung ohne Kurse nach 5 Tagen auf", async () => {
+    const t = setup();
+    await t.lauf();
+    t.useFeed();
+    await t.lauf("2026-12-07T22:04:00Z");
+    const n = async () => (await t.deps.db.prepare("SELECT COUNT(*) AS n, COUNT(treffer) AS mit FROM signal_checks").first<any>());
+    await t.lauf("2026-12-12T22:36:00Z"); // 1 Std. faellig seit unter 5 Tagen: warten
+    expect(await n()).toEqual({ n: 0, mit: 0 });
+    await t.lauf("2026-12-12T23:06:00Z");
+    expect(await n()).toEqual({ n: 2, mit: 0 }); // nur die beiden 1-Std.-Werte, ohne Treffer oder Fehler zu zaehlen
   });
 
   it("lehnt Haiku ab, prueft Sonnet trotzdem", async () => {
@@ -223,6 +237,7 @@ describe("Cloud-Ablauf", () => {
       expect(m).not.toContain("🔮");
     }
     // Nachbewertung nach 1 Std. und 1 Tag, dann Tagesbilanz mit Papier-Bilanz
+    t.kerzen.verlauf = () => ({ t: ["2026-12-07T23:00:00Z", "2026-12-08T22:30:00Z"].map((x) => Date.parse(x) / 1000), c: [101, 101], step: 300 });
     await t.lauf("2026-12-07T23:06:00Z");
     await t.lauf("2026-12-08T22:36:00Z");
     await t.lauf("2026-12-08T21:00:00Z"); // 22:00 Berlin am 08.12.

@@ -58,6 +58,16 @@ export function parseVorlauf(data: any, postTimeSec: number, step: number): numb
   return vorher ? (ref / vorher - 1) * 100 : null;
 }
 
+/**
+ * Schlusskurs der ersten Kerze, die ab diesem Zeitpunkt endet (wie im Backtest). War die Boerse zu, ist das der erste
+ * Kurs danach. null: Es gab seitdem noch keinen Handel.
+ */
+export function ersterKursAb(v: { t: number[]; c: number[]; step: number } | null, ab: Date, jetzt: Date): number | null {
+  if (!v) return null;
+  const i = v.t.findIndex((t) => t + v.step >= ab.getTime() / 1000);
+  return i >= 0 && v.t[i] * 1000 < jetzt.getTime() ? v.c[i] : null;
+}
+
 export interface Fetcher { (url: string, init?: RequestInit): Promise<Response> }
 
 export class Quotes {

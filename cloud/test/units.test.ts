@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Claude, istBildFehler, validateAnalyse } from "../src/claude";
 import { kostenEur } from "../src/costs";
-import { parseChart, parseVorlauf } from "../src/market";
+import { ersterKursAb, parseChart, parseVorlauf } from "../src/market";
 import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
 import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
@@ -146,6 +146,15 @@ describe("Kurse", () => {
     expect(parseChart(data, 1650, 300)).toEqual({ ref: 11, now: 13 });
     expect(parseChart(data, 500, 300)).toEqual({ ref: 10, now: 13 });
     expect(parseChart(null, 500, 300)).toEqual({ ref: null, now: null });
+  });
+
+  it("nimmt fuer die Nachbewertung den ersten Kurs ab der Faelligkeit", () => {
+    const v = { t: [0, 300, 90_000], c: [100, 101, 105], step: 300 };
+    const s = (x: number) => new Date(x * 1000);
+    expect(ersterKursAb(v, s(600), s(700))).toBe(101); // Kerze endet genau zur Faelligkeit
+    expect(ersterKursAb(v, s(601), s(700))).toBeNull(); // Boerse zu: noch kein Kurs
+    expect(ersterKursAb(v, s(601), s(95_000))).toBe(105); // erster Kurs danach
+    expect(ersterKursAb(null, s(0), s(1))).toBeNull();
   });
 
   it("misst den Kurslauf der 24 Std. vor dem Post", () => {

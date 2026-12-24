@@ -178,14 +178,15 @@ export async function depotStand(db: D1Database, nurGemeldet = false): Promise<D
   return { offen: 0, geschlossen: 0, summeEur: 0, stops: 0, ziele: 0, offenEur: 0, ...(r ?? {}) };
 }
 
-export interface DueCheck { id: number; symbol: string; richtung: string; preis_beim_signal: number; stunden: number }
+export interface DueCheck { id: number; symbol: string; richtung: string; preis_beim_signal: number; created_at: string; stunden: number }
 
+/** Faellige Nachbewertungen. Zufaellige Reihenfolge, damit Werte an geschlossenen Boersen die anderen nicht aufhalten. */
 export async function dueChecks(db: D1Database, now: Date, stundenListe: number[], limit: number): Promise<DueCheck[]> {
-  const teile = stundenListe.map(() => "SELECT s.id, s.symbol, s.richtung, s.preis_beim_signal, ? AS stunden FROM signals s"
+  const teile = stundenListe.map(() => "SELECT s.id, s.symbol, s.richtung, s.preis_beim_signal, s.created_at, ? AS stunden FROM signals s"
     + " WHERE s.preis_beim_signal IS NOT NULL AND s.created_at<=?"
     + " AND NOT EXISTS (SELECT 1 FROM signal_checks c WHERE c.signal_id=s.id AND c.stunden=?)");
   const args = stundenListe.flatMap((h) => [h, iso(new Date(now.getTime() - h * 3600_000)), h]);
-  const rows = await db.prepare(`${teile.join(" UNION ALL ")} ORDER BY id LIMIT ?`).bind(...args, limit).all<DueCheck>();
+  const rows = await db.prepare(`SELECT * FROM (${teile.join(" UNION ALL ")}) ORDER BY random() LIMIT ?`).bind(...args, limit).all<DueCheck>();
   return rows.results;
 }
 
