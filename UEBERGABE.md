@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Donnerstag, 17.12.2026, 20:15 Uhr (Depot kauft zum ersten handelbaren Kurs). Nächste Sitzung: Donnerstag ab 20 Uhr.
+Stand: Sonntag, 27.12.2026, 23:42 Uhr (Muster-Depot +67,49 € nach Gebühren, zwei Kohlewerte offen). Nächste Sitzung: Montag, 28.12.2026, ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -86,6 +86,21 @@ Dashboard: Abschnitt „Papier-Depot“ mit zwei Kennzahl-Reihen (gemeldete Wert
 Erste gemeldete Beobachtung: 24.12. 0:30 Uhr, Infosys „fällt“, Score 65 (Memorandum gegen die Verlagerung von Bürojobs ins Ausland). „Fällt“ wird nicht gekauft, also keine Depot-Position.
 Bis 10.12. 0:20 gab es noch keine gemeldete Beobachtung, daher keine nachträglichen Käufe.
 
+### Depotstand 27.12.2026, 23:42 Uhr (Dashboard)
+
+Gesamt **+67,49 €** nach Gebühren: verkauft +33,03 €, offen +34,46 €. Je Wert 1.000 € virtuell, alle nur Schatten-Depot (Score unter 60).
+
+| Wert | Kauf | Kaufkurs | Verkauf | Letzter Kurs | Änderung | Ergebnis |
+|---|---|---|---|---|---|---|
+| Amazon (AMZN) | 17.12., 10:05 | 253,14 $ | 18.12., 10:05 | 259,12 $ | +2,4 % | +12,62 € |
+| Microsoft (MSFT) | 17.12., 10:05 | 428,47 $ | 18.12., 10:05 | 441,93 $ | +3,1 % | +20,40 € |
+| Warrior Met Coal (HCC) | 21.12., 22:50 | 85,98 $ | offen | 87,91 $ | +2,2 % | +11,45 € |
+| Alliance Resource Partners (ARLP) | 22.12., 15:35 | 22,19 $ | offen | 22,95 $ | +3,4 % | +23,02 € |
+
+- Die Haltedauer der beiden Kohlewerte ist abgelaufen, wegen Feiertagen und Wochenende ist der Verkauf für Montag, 28.12. geplant (erster handelbarer Kurs).
+- Lesart: vier Käufe aus nur zwei Meldungen (KI-Abkommen, Kohle-Zölle), das kann Zufall sein. Ohne Kosten wären es rund 112 €, etwa 44 € gehen für Gebühren und Spread weg. Der Backtest mit derselben Strategie war negativ (−313,50 €). Weiter nur beobachten, kein echtes Geld.
+- Auswertung mit Chart: `auswertungen/muster-depot_2026-12-27.pdf` (PC und Projektdateien, nicht auf GitHub).
+
 ## Wo was liegt
 
 - GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
@@ -103,6 +118,7 @@ Bis 10.12. 0:20 gab es noch keine gemeldete Beobachtung, daher keine nachträgli
 ## Offene Punkte
 
 - Federal Register: neuester Eintrag 02.12., Weißes Haus 05.12. Beobachten, ob neue Erlasse ankommen.
+- Am 28.12. prüfen, ob beide Kohlewerte verkauft wurden, und das Endergebnis hier eintragen.
 - Erste echte Depot-Position beobachten (Kauf bei Meldung, Prüfung alle 10 Minuten, Verkauf).
 - Alte Python-Version: nur noch für Notfälle, nicht gleichzeitig dauerhaft laufen lassen.
 
