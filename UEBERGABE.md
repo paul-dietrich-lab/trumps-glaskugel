@@ -89,7 +89,7 @@ Bis 10.12. 0:20 gab es noch keine gemeldete Beobachtung, daher keine nachträgli
 ## Wo was liegt
 
 - GitHub: `paul-dietrich-lab/trumps-glaskugel`, `cloud/` = Cloud-Version und Backtest, Rest = alte PC-Version (Python)
-- PC: `C:\Users\padij\Desktop\Trumps Glaskugel` (kein Git), Schlüssel nur in `.env`
+- PC: `C:\Users\padij\Desktop\Trumps Glaskugel`, seit 27.12.2026 mit GitHub verbunden (Branch `main`). Vor der Arbeit am PC `git pull --ff-only`, von selbst aktualisiert sich der Ordner nicht. Schlüssel nur in `.env`, die ist vom Hochladen ausgeschlossen
 - Node 22 aus dem Pinokio-Ordner, Wrangler ist angemeldet
 - Hochladen: automatisch per Push auf `main` (Cloudflare Workers Builds). Notfalls vom PC: im Ordner `cloud` → `npm test`, dann `npx wrangler deploy`
 
