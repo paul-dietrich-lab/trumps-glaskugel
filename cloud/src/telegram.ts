@@ -24,6 +24,7 @@ export interface Zeile {
   preis: number | null; move: number | null; eingepreist: boolean; in_de_handelbar: boolean; alternative: string;
   vorschlag: Vorschlag | null;
   vorlauf?: number | null; // Kurslauf 24 Std. vor dem Post (nur Notiz)
+  ohneHandelSeit?: Date | null; // seit dem Post noch kein Handel: Zeitpunkt des letzten Kurses
 }
 
 /** Nennt Sonnet "schon eingepreist" als Risiko? Im Backtest bei allen 11 Fehlsignalen der Fall. Nur Notiz, kein Score-Einfluss. */
@@ -64,7 +65,8 @@ export function formatSignal(item: Item, a: Analyse, zeilen: Zeile[], marktstatu
   for (const z of zeilen) {
     out.push(`${z.richtung === "steigt" ? "📈" : "📉"} <b>${esc(z.symbol)}</b> (${esc(z.name)}) ${z.richtung === "faellt" ? "fällt" : esc(z.richtung)} · `
       + `${HORIZONT_TEXT[z.horizont] ?? z.horizont} · Konfidenz ${deNum(z.konfidenz, 2)} · Score ${deNum(z.score, 0)}`);
-    if (z.preis) out.push(`   Kurs ${deNum(z.preis)} · seit Post ${dePct(z.move)}`
+    const stand = z.ohneHandelSeit ? berlin(z.ohneHandelSeit) : null;
+    if (z.preis) out.push(`   Kurs ${deNum(z.preis)}${stand ? ` (Stand ${stand.ddmm} ${stand.hhmm} Uhr) · ⏳ seit dem Post noch kein neuer Kurs, beim Broker prüfen` : ` · seit Post ${dePct(z.move)}`}`
       + `${z.vorlauf !== undefined && z.vorlauf !== null ? ` · 24 Std. davor ${dePct(z.vorlauf)}` : ""}${z.eingepreist ? " · ⚠️ schon eingepreist" : ""}`);
     else out.push("   Kurs gerade nicht abrufbar, bitte selbst prüfen");
     if (z.vorschlag && modus === "signal") {

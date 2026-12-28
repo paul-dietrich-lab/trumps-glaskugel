@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Claude, istBildFehler, validateAnalyse } from "../src/claude";
 import { kostenEur } from "../src/costs";
-import { ersterKursAb, parseChart, parseVorlauf } from "../src/market";
+import { ersterKursAb, ohneHandelSeit, parseChart, parseVorlauf } from "../src/market";
 import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
 import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
@@ -148,6 +148,13 @@ describe("Kurse", () => {
     expect(parseChart(null, 500, 300)).toEqual({ ref: null, now: null });
   });
 
+  it("erkennt, wenn seit dem Post noch nicht gehandelt wurde", () => {
+    const data = { chart: { result: [{ timestamp: [1000, 1300, 1600], indicators: { quote: [{ close: [10, 11, null] }] } }] } };
+    expect(ohneHandelSeit(data, 1600, 300)).toEqual(new Date(1_600_000)); // letzter Kurs endet vor dem Post
+    expect(ohneHandelSeit(data, 1500, 300)).toBeNull(); // Kerze lief beim Post noch
+    expect(ohneHandelSeit(null, 1500, 300)).toBeNull();
+  });
+
   it("nimmt fuer die Nachbewertung den ersten Kurs ab der Faelligkeit", () => {
     const v = { t: [0, 300, 90_000], c: [100, 101, 105], step: 300 };
     const s = (x: number) => new Date(x * 1000);
@@ -193,6 +200,11 @@ describe("Info-Meldung", () => {
     expect(nurMedien("View video")).toBe("Video ohne Text");
     expect(nurMedien("Great day! View image")).toBeNull();
     expect(nurMedien("")).toBeNull();
+  });
+  it("zeigt bei geschlossener Boerse den Stand des Kurses statt 0 %", () => {
+    const m = formatSignal(item, a, [{ ...z, move: 0, ohneHandelSeit: new Date("2026-12-24T17:00:00Z") }], "X", true);
+    expect(m).toContain("Kurs 1.650,50 (Stand 24.12. 18:00 Uhr) · ⏳ seit dem Post noch kein neuer Kurs, beim Broker prüfen · 24 Std. davor +0,8 %");
+    expect(m).not.toContain("seit Post");
   });
   it("kennzeichnet Sonnet-Werte unter der Schwelle", () => {
     const m = formatSignal(item, a, [z], "Xetra geschlossen", "info_sonnet");

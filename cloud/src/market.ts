@@ -3,6 +3,7 @@
 
 export interface Quote {
   symbol: string; priceAtPost: number | null; priceNow: number | null; movePct: number | null;
+  ohneHandelSeit?: Date | null; // gesetzt, wenn seit dem Post noch nicht gehandelt wurde: Zeitpunkt des letzten Kurses
   vorlauf24h?: number | null; // Kursaenderung in den 24 Std. Handel vor dem Post (nur Notiz, kein Einfluss auf den Score)
 }
 
@@ -31,6 +32,22 @@ export function parseChart(data: any, postTimeSec: number, step: number): { ref:
   }
   const meta = Number(r.meta?.regularMarketPrice);
   return { ref: ref ?? first, now: last ?? (Number.isFinite(meta) ? meta : null) };
+}
+
+/**
+ * Wurde seit dem Post noch nicht gehandelt (Boerse zu)? Dann das Ende der letzten Kerze, sonst null. Eine Bewegung von
+ * 0 % heisst dann nicht "noch nicht eingepreist", sondern nur, dass es noch keinen neuen Kurs gibt.
+ */
+export function ohneHandelSeit(data: any, postTimeSec: number, step: number): Date | null {
+  const r = data?.chart?.result?.[0];
+  const ts: number[] = r?.timestamp ?? [];
+  const closes: (number | null)[] = r?.indicators?.quote?.[0]?.close ?? [];
+  for (let i = ts.length - 1; i >= 0; i--) {
+    const c = closes[i];
+    if (c === null || c === undefined || !Number.isFinite(c)) continue;
+    return ts[i] + step <= postTimeSec ? new Date((ts[i] + step) * 1000) : null;
+  }
+  return null;
 }
 
 /**
@@ -91,7 +108,8 @@ export class Quotes {
     const data = await this.chart(symbol, p);
     const { ref, now: last } = parseChart(data, postTime.getTime() / 1000, p.step);
     const move = ref && last ? (last / ref - 1) * 100 : null;
-    return { symbol, priceAtPost: ref, priceNow: last, movePct: move, vorlauf24h: parseVorlauf(data, postTime.getTime() / 1000, p.step) };
+    return { symbol, priceAtPost: ref, priceNow: last, movePct: move, vorlauf24h: parseVorlauf(data, postTime.getTime() / 1000, p.step),
+      ohneHandelSeit: ohneHandelSeit(data, postTime.getTime() / 1000, p.step) };
   }
 
   /** Kursverlauf seit einem Zeitpunkt (5-Minuten-Kerzen bis 4 Tage, danach 30 Minuten), fuer das Papier-Depot. */

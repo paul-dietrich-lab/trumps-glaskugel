@@ -245,7 +245,7 @@ export class Lauf {
         score: score(ins.konfidenz, a.art, a.neu, ep, hit), preis: q.priceNow, move: q.movePct, eingepreist: ep,
         in_de_handelbar: ins.in_de_handelbar, alternative: ins.handelbare_alternative,
         vorschlag: q.priceNow ? vorschlag(q.priceNow, ins.richtung, cfg.stopProzent, cfg.zielFaktor) : null,
-        vorlauf: q.vorlauf24h ?? null,
+        vorlauf: q.vorlauf24h ?? null, ohneHandelSeit: q.ohneHandelSeit ?? null,
       };
     });
     return { zeilen, quotes };
@@ -262,7 +262,6 @@ export class Lauf {
     }
   }
 
-  /** Prueft faellige Signale nach 1 Std. / 1 Tag / 5 Tagen gegen den aktuellen Kurs. */
   /**
    * Papier-Bilanz: Kurs 1 Std., 1 Tag und 5 Tage nach der Analyse, wie im Backtest zur ersten Kerze danach. Solange die
    * Boerse zu ist, wird gewartet (sonst zaehlte ein unveraenderter Kurs als falsch), nach 5 Tagen ohne Kurs nicht mehr.
