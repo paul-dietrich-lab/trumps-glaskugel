@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Montag, 28.12.2026, 20:10 Uhr (Muster-Depot: 7 Verkäufe, zusammen +31,55 € nach Gebühren, Rheinmetall und Gold offen). Nächste Sitzung: Dienstag, 29.12.2026, ab 20 Uhr.
+Stand: Dienstag, 29.12.2026, 20:10 Uhr (Muster-Depot: 9 Verkäufe, zusammen +52,72 € nach Gebühren, nichts offen). Nächste Sitzung: Mittwoch, 30.12.2026, ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -101,7 +101,9 @@ Gesamt **+67,49 €** nach Gebühren: verkauft +33,03 €, offen +34,46 €. Je 
 - Lesart: vier Käufe aus nur zwei Meldungen (KI-Abkommen, Kohle-Zölle), das kann Zufall sein. Ohne Kosten wären es rund 112 €, etwa 44 € gehen für Gebühren und Spread weg. Der Backtest mit derselben Strategie war negativ (−313,50 €). Weiter nur beobachten, kein echtes Geld.
 - Auswertung mit Chart: `auswertungen/muster-depot_2026-12-27.pdf` (PC und Projektdateien, nicht auf GitHub).
 
-### Depotstand 28.12.2026, 20 Uhr
+### Depotstand 29.12.2026, 20 Uhr
+
+Gesamt **+52,72 €** nach Gebühren aus 9 Käufen, alle verkauft. Davon gemeldete Werte (Score ab 60): 4 Käufe, −12,39 €.
 
 Warrior Met Coal (+24,12 €) und Alliance Resource Partners (+24,37 €) wie geplant verkauft. Neu aus Trumps Mitteilung zum US-Angriff auf Kuba (8:08 Uhr, Telegram 8:12 Uhr, Score bis 71,5, erste gemeldete Käufe):
 
@@ -110,8 +112,10 @@ Warrior Met Coal (+24,12 €) und Alliance Resource Partners (+24,37 €) wie ge
 | Lockheed Martin (LMT) | ja | 635,17 $ | verkauft 631,97 $ | −16,03 € |
 | Northrop Grumman (NOC) | ja | 591,12 $ | verkauft 587,26 $ | −17,53 € |
 | Öl (CL=F) | nein, Score 52 | 81,36 $ | verkauft 80,92 $ | −16,41 € |
-| Rheinmetall (RHM.DE) | ja | 833,60 € | offen | |
-| Gold (GC=F) | ja | 3.616,70 $ | offen | |
+| Rheinmetall (RHM.DE) | ja | 833,60 € | verkauft 865,90 € (29.12., 9:05) | +27,75 € |
+| Gold (GC=F) | ja | 3.616,70 $ | verkauft 3.632,70 $ (29.12., 8:15) | −6,58 € |
+
+Kuba-Käufe zusammen: −28,80 €.
 
 - Lesart: Lockheed und Northrop standen beim ersten Yahoo-Kurs um 10 Uhr schon 1,8 % und 1,3 % höher als vor dem Post und gaben danach nach. Die Papier-Bilanz zählt sie nach 1 Std. als „richtig“, das Depot verlor trotzdem. Für die Auswertung im Januar beides getrennt zeigen.
 - Seit 28.12. steht in Telegram bei Werten ohne Handel seit dem Post „Stand (Datum) · seit dem Post noch kein neuer Kurs“ statt „seit Post 0 %“ (`ohneHandelSeit` in `src/market.ts`).
