@@ -98,6 +98,7 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
 const STATUS_TEXT: Record<string, string> = {
   neu: "wartet", irrelevant: "nicht marktrelevant", kein_kandidat: "relevant, kein Kandidat", analysiert: "genau geprüft",
   alt: "zu alt", fehler: "Fehler", limit: "Tageslimit", abgelehnt: "abgelehnt", in_arbeit: "in Arbeit",
+  wartet_bild: "wartet auf Bild",
 };
 const QUELLE_TEXT: Record<string, string> = Object.fromEntries(QUELLEN);
 const HORIZONT: Record<string, string> = { stunden: "Stunden", "1_tag": "1 Tag", mehrere_tage: "mehrere Tage", wochen: "Wochen" };

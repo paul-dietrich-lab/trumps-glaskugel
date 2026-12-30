@@ -4,7 +4,7 @@ import { kostenEur } from "../src/costs";
 import { ersterKursAb, ohneHandelSeit, parseChart, parseVorlauf } from "../src/market";
 import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
-import { parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
+import { brauchtBildkopie, parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
 import { deNum, dePct, formatSignal, warntEingepreist } from "../src/telegram";
 import { kuerze, nurMedien, sauber } from "../src/text";
 import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus, usFeiertag } from "../src/time";
@@ -99,6 +99,19 @@ describe("Score", () => {
 });
 
 describe("Bilder, die Claude nicht laden kann", () => {
+  it("wartet nur bei wenig Text und noch ohne Archivkopie", () => {
+    const ts = "https://static-assets-1.truthsocial.com/x/a.jpg";
+    const archiv = "https://truth-archive.us-iad-1.linodeobjects.com/attachments/1/a.jpg";
+    const RT = "RT: https://truthsocial.com/users/realDonaldTrump/statuses/1\nView image\nQuoted Donald J. Trump\n\nView video";
+    expect(brauchtBildkopie({ text: "View image", imageUrls: [ts] })).toBe(true);
+    expect(brauchtBildkopie({ text: `${"x".repeat(250)}\n${RT}`, imageUrls: [ts] })).toBe(true);
+    expect(brauchtBildkopie({ text: "View image\nView image", imageUrls: [archiv, ts] })).toBe(true);
+    expect(brauchtBildkopie({ text: "View image", imageUrls: [archiv] })).toBe(false);
+    expect(brauchtBildkopie({ text: "View video", imageUrls: [] })).toBe(false);
+    expect(brauchtBildkopie({ text: "x".repeat(280), imageUrls: [ts] })).toBe(false); // langer Text: sofort pruefen
+    expect(brauchtBildkopie({ text: "View image", imageUrls: ["https://nottruthsocial.com/a.jpg"] })).toBe(false);
+  });
+
   it("wiederholt ohne Bilder", async () => {
     const calls: any[] = [];
     const client: any = { messages: { create: async (p: any) => {

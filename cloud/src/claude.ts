@@ -201,6 +201,7 @@ export class Claude {
     } catch (e) {
       if (!istBildFehler(e)) throw e;
       this.bildFehler.add(key);
+      console.log(`Bild nicht ladbar, Analyse ohne Bild (${item.imageUrls[0].split("/")[2]})`);
       return aufruf(true);
     }
   }

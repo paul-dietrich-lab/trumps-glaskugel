@@ -47,6 +47,19 @@ function attrs(tagText: string): Record<string, string> {
   return out;
 }
 
+/**
+ * Muss dieser Post auf sein Bild warten? Direkt nach dem Post nennt trumpstruth.org noch die Adresse bei Truth Social, die
+ * Claude nicht laden kann. Nach wenigen Minuten steht dort die eigene Kopie des Archivs. Posts mit laengerem Text warten nicht.
+ */
+export function brauchtBildkopie(item: Pick<Item, "imageUrls" | "text">): boolean {
+  if (!item.imageUrls.length || item.imageUrls.every(istArchivkopie)) return false;
+  return item.text.replace(/^(RT: .*|Quoted .*|View (image|video))$/gim, "").trim().length < 280;
+}
+
+export function istArchivkopie(url: string): boolean {
+  return !/^https?:\/\/([\w-]+\.)*truthsocial\.com(\/|$)/i.test(url);
+}
+
 export function parseTruthFeed(xml: string): Item[] {
   const items: Item[] = [];
   for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {

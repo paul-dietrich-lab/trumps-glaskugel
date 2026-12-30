@@ -182,6 +182,33 @@ describe("Cloud-Ablauf", () => {
     expect(t.calls.length).toBe(1);
   });
 
+  it("wartet auf die Archivkopie eines Bildes, hoechstens 10 Minuten", async () => {
+    const t = setup();
+    await t.lauf();
+    const ts = (id: string) => `https://static-assets-1.truthsocial.com/x/${id}.jpg`;
+    const post = (id: string, text: string, url: string): Item => ({ source: "truthsocial", externalId: id, kind: "post",
+      publishedAt: "2026-12-07T22:03:00.000Z", text, url: "u", imageUrls: [url] });
+    const lang = `Football ${"x".repeat(300)}`;
+    const gesehen: string[] = [];
+    const vor = t.deps.claude.vorpruefung;
+    t.deps.claude.vorpruefung = (item, k) => {
+      gesehen.push(`${item.externalId} ${item.imageUrls[0]}`);
+      return vor({ ...item, text: "Football" }, k);
+    };
+    t.useFeed(async () => [post("a", "View image", ts("a")), post("b", "View image", ts("b")), post("c", lang, ts("c"))]);
+    await t.lauf("2026-12-07T22:04:00Z");
+    expect(await t.status()).toEqual({ a: "wartet_bild", b: "wartet_bild", c: "irrelevant" });
+    t.useFeed(async () => [post("a", "View image", "https://archiv.test/a.jpg"), post("b", "View image", ts("b"))]);
+    await t.lauf("2026-12-07T22:06:00Z");
+    expect(await t.status()).toEqual({ a: "irrelevant", b: "wartet_bild", c: "irrelevant" });
+    t.useFeed(async () => { throw new Error("HTTP 429"); }); // Quelle gebremst: die Frist gilt trotzdem
+    await t.lauf("2026-12-07T22:12:00Z");
+    expect((await t.status()).b).toBe("wartet_bild");
+    await t.lauf("2026-12-07T22:14:00Z");
+    expect((await t.status()).b).toBe("irrelevant");
+    expect(gesehen).toEqual([`c ${ts("c")}`, "a https://archiv.test/a.jpg", `b ${ts("b")}`]);
+  });
+
   it("gibt haengengebliebene Eintraege wieder frei", async () => {
     const t = setup();
     await t.lauf();

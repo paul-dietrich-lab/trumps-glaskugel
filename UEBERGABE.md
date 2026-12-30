@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Dienstag, 29.12.2026, 20:10 Uhr (Muster-Depot: 9 Verkäufe, zusammen +52,72 € nach Gebühren, nichts offen). Nächste Sitzung: Mittwoch, 30.12.2026, ab 20 Uhr.
+Stand: Mittwoch, 30.12.2026, 20:15 Uhr (Muster-Depot: 9 Verkäufe, zusammen +52,72 € nach Gebühren, nichts offen). Nächste Sitzung: Donnerstag, 31.12.2026, ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -66,6 +66,8 @@ Am 09.12. 20:06 live geprüft: lädt, Zahlen stimmen. Weißes Haus zuletzt 04.12
 Paul (14.12.): Telegram bringt ihm zu wenig Details. Bis dahin kam außer der Tagesbilanz nichts, weil kein Post Score 60 erreicht hat.
 Jetzt schickt die Glaskugel für jeden marktrelevanten Post unter der Meldeschwelle eine „📰 Info“: Post mit Link, Art/Themen, bis 5 Werte mit Richtung, Horizont, Konfidenz, Score, Kurs, Bewegung seit Post, 24 Std. davor, DE-Alternative, Hauptrisiko, Begründung, Börsenstatus. Kein Kaufvorschlag.
 Posts nur mit Bild oder Video erscheinen seit 23.12. als „Bild ohne Text, Inhalt siehe 💬“ statt „View image“ (`nurMedien` in `src/text.ts`, auch im Dashboard).
+
+Bilder ganz neuer Posts werden seit 30.12. mitgelesen. Vorher nannte trumpstruth.org in den ersten Minuten oft noch die Bildadresse bei Truth Social, die Claude nicht laden kann. Dadurch wurden vom 08. bis 30.12. 57 von 111 Posts mit Bild ohne Bild geprüft, 41 davon bestanden nur aus Bildern. Jetzt warten Posts mit weniger als 280 Zeichen Text bis zu 10 Minuten auf die Kopie des Archivs (Status `wartet_bild`, `brauchtBildkopie` in `src/sources.ts`, `bilderNachtragen` in `src/db.ts`), längere Texte werden sofort geprüft. Für die Auswertung im Januar beachten: In diesen Bildern können Signale gesteckt haben, die im Muster-Depot fehlen.
 Zwei Arten: Haiku fand den Post für Sonnet zu schwach („marktrelevant · Score bis …“) oder Sonnet blieb unter 60 („von Sonnet geprüft“). Keine zusätzlichen Claude-Kosten, nur Yahoo-Abrufe. Erwartet 2 bis 3 am Tag. Abschalten: `INFO_MELDUNGEN = "nein"` in `wrangler.toml`.
 
 ## Quelle trumpstruth.org: HTTP 429

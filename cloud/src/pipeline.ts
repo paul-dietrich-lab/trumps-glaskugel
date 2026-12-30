@@ -5,7 +5,7 @@ import * as db from "./db";
 import { neuePosition, pruefe, type Verlauf } from "./depot";
 import { ersterKursAb, type Quote } from "./market";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "./score";
-import type { Item } from "./sources";
+import { brauchtBildkopie, type Item } from "./sources";
 import { formatSignal, type Meldung, type Sender, type Zeile, deNum, dePct, warntEingepreist } from "./telegram";
 import { berlin, berlinDay, berlinOffset, marketStatus } from "./time";
 
@@ -41,6 +41,9 @@ const PRO_EINTRAG = 9; // Vorpruefung + Analyse + bis zu 6 Kurse + Telegram
 
 /** So lange wartet eine Nachbewertung auf den ersten Kurs (Wochenende, Feiertage). */
 const NACHBEWERTUNG_WARTEN_STD = 120;
+
+/** So lange wartet ein Post mit wenig Text auf die Archivkopie seines Bildes, danach geht es ohne Bild weiter. */
+const BILD_WARTEN_MIN = 10;
 
 /** Euro mit Vorzeichen, z. B. "+12,30 €" oder "−8,00 €". */
 export function deEuro(x: number): string {
@@ -102,15 +105,18 @@ export class Lauf {
     const DB = this.d.db;
     const neu: { item: Item; status: string }[] = [];
     const erreichbar: Item["source"][] = [];
+    let truth: Item[] = [];
     for (const q of quellen) {
       this.budget--;
       try {
         const items = await this.d.sources[q]();
+        if (q === "truthsocial") truth = items;
         erreichbar.push(q);
         await db.setState(DB, `ok_${q}`, db.iso(this.start));
         for (const item of await db.filterNew(DB, items)) {
           const alterStd = (this.start.getTime() - new Date(item.publishedAt).getTime()) / 3600_000;
-          const status = ersterLauf ? "uebersprungen" : alterStd > MAX_ALTER_STD[q] ? "alt" : "neu";
+          const status = ersterLauf ? "uebersprungen" : alterStd > MAX_ALTER_STD[q] ? "alt"
+            : brauchtBildkopie(item) ? "wartet_bild" : "neu";
           neu.push({ item, status });
         }
       } catch (e) {
@@ -118,6 +124,7 @@ export class Lauf {
         if (!ersterLauf) await this.quellenWarnung(q);
       }
     }
+    await db.bilderNachtragen(DB, truth, new Date(this.start.getTime() - BILD_WARTEN_MIN * 60_000));
     await db.insertItems(DB, neu, this.start);
     if (neu.length) this.log.push(`${neu.length} neue Eintraege`);
     return erreichbar;

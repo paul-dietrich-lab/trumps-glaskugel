@@ -1,6 +1,6 @@
 // Datenbank-Zugriffe (Cloudflare D1, SQLite-Dialekt).
 import type { Usage } from "./claude";
-import type { Item } from "./sources";
+import { istArchivkopie, type Item } from "./sources";
 import { kuerze } from "./text";
 import { DEPOT, type Position, type Pruefung } from "./depot";
 
@@ -48,6 +48,25 @@ export async function insertItems(db: D1Database, items: { item: Item; status: s
     + " VALUES(?,?,?,?,?,?,?,?,?)");
   await db.batch(items.map(({ item: i, status }) =>
     stmt.bind(i.source, i.externalId, i.kind, i.publishedAt, iso(now), i.text, i.url, JSON.stringify(i.imageUrls), status)));
+}
+
+/** Posts, die auf die Archivkopie ihres Bildes warten: freigeben, sobald sie im Feed steht oder `bis` erreicht ist (dann ohne Bild). */
+export async function bilderNachtragen(db: D1Database, feed: Item[], bis: Date): Promise<number> {
+  const wartend = (await db.prepare("SELECT id, external_id, fetched_at FROM items WHERE status='wartet_bild'")
+    .all<{ id: number; external_id: string; fetched_at: string }>()).results;
+  const frei: D1PreparedStatement[] = [];
+  for (const w of wartend) {
+    const kopie = feed.find((i) => i.source === "truthsocial" && i.externalId === w.external_id && i.imageUrls.length > 0
+      && i.imageUrls.every(istArchivkopie));
+    if (kopie) {
+      frei.push(db.prepare("UPDATE items SET status='neu', image_urls=? WHERE id=? AND status='wartet_bild'")
+        .bind(JSON.stringify(kopie.imageUrls), w.id));
+    } else if (w.fetched_at <= iso(bis)) {
+      frei.push(db.prepare("UPDATE items SET status='neu' WHERE id=? AND status='wartet_bild'").bind(w.id));
+    }
+  }
+  if (frei.length) await db.batch(frei);
+  return frei.length;
 }
 
 /** Haengengebliebene Eintraege (Lauf abgebrochen) wieder freigeben, nach 3 Versuchen aufgeben. */
