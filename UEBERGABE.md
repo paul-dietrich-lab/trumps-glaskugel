@@ -1,6 +1,6 @@
 # Übergabe Trumps Glaskugel
 
-Stand: Donnerstag, 31.12.2026, 20:20 Uhr (Muster-Depot: 9 Verkäufe, zusammen +52,72 € nach Gebühren, nichts offen). Nächste Sitzung: Freitag, 01.01.2027, ab 20 Uhr.
+Stand: Donnerstag, 31.12.2026, 20:20 Uhr (Muster-Depot: 9 Verkäufe, zusammen +52,72 € nach Gebühren, 4 Kupferwerte vorgemerkt für Montag, 04.01.). Nächste Sitzung: Freitag, 01.01.2027, ab 20 Uhr.
 
 ## Was jetzt läuft
 
@@ -69,7 +69,7 @@ Posts nur mit Bild oder Video erscheinen seit 23.12. als „Bild ohne Text, Inha
 
 Bilder ganz neuer Posts werden seit 30.12. mitgelesen. Vorher nannte trumpstruth.org in den ersten Minuten oft noch die Bildadresse bei Truth Social, die Claude nicht laden kann. Dadurch wurden vom 08. bis 30.12. 57 von 111 Posts mit Bild ohne Bild geprüft, 41 davon bestanden nur aus Bildern. Jetzt warten Posts mit weniger als 280 Zeichen Text bis zu 10 Minuten auf die Kopie des Archivs (Status `wartet_bild`, `brauchtBildkopie` in `src/sources.ts`, `bilderNachtragen` in `src/db.ts`), längere Texte werden sofort geprüft. Für die Auswertung im Januar beachten: In diesen Bildern können Signale gesteckt haben, die im Muster-Depot fehlen.
 
-Erlasse des Weißen Hauses werden seit 31.12. mit vollem Text gelesen (`erlassText` in `src/sources.ts`, höchstens 16.000 Zeichen). Vorher sah Claude nur die ersten rund 450 Zeichen aus dem Anriss des Feeds, also weder Zollsatz noch Startdatum. Betroffen waren alle Erlasse vom 08. bis 31.12., zum Beispiel Kupfer (31.12.) und Anthrazitkohle (21.12.).
+Erlasse des Weißen Hauses werden seit 31.12. mit vollem Text gelesen (`erlassText` in `src/sources.ts`, höchstens 16.000 Zeichen). Vorher sah Claude nur die ersten rund 450 Zeichen aus dem Anriss des Feeds, also weder Zollsatz noch Startdatum. Betroffen waren alle Erlasse vom 08. bis 31.12., zum Beispiel Kupfer (31.12.) und Anthrazitkohle (21.12.). Der Kupfer-Erlass (15 % auf raffiniertes Kupfer ab 01.01.2027, 30 % ab 2028) wurde am 31.12. um 20:10 Uhr zur Probe neu eingelesen: vorher „kein Kandidat“, mit vollem Text Beobachtung mit Score 62. Die alte Fassung liegt in der Datenbank als Eintrag 306 (Status `test`), die neue als 313. Für die Auswertung im Januar beachten: Diese Meldung kam rund 16,5 Stunden später als normal. Die vier Käufe daraus (HG=F, FCX, SCCO, COPX) starten trotzdem zum gleichen Kurs, nämlich zum ersten handelbaren am Montag, 04.01.
 Zwei Arten: Haiku fand den Post für Sonnet zu schwach („marktrelevant · Score bis …“) oder Sonnet blieb unter 60 („von Sonnet geprüft“). Keine zusätzlichen Claude-Kosten, nur Yahoo-Abrufe. Erwartet 2 bis 3 am Tag. Abschalten: `INFO_MELDUNGEN = "nein"` in `wrangler.toml`.
 
 ## Quelle trumpstruth.org: HTTP 429
