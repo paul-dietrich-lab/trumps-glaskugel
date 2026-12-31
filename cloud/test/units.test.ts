@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { Claude, istBildFehler, validateAnalyse } from "../src/claude";
+import { Claude, istBildFehler, itemBlock, validateAnalyse } from "../src/claude";
 import { kostenEur } from "../src/costs";
 import { ersterKursAb, ohneHandelSeit, parseChart, parseVorlauf } from "../src/market";
 import { istKandidat, quellenFuerMinute } from "../src/pipeline";
 import { eingepreist, renditeInRichtung, score, vorschlag } from "../src/score";
-import { brauchtBildkopie, parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
+import { brauchtBildkopie, erlassText, ERLASS_MAX, parseFederalRegister, parseTruthFeed, parseWhiteHouseFeed, stripHtml } from "../src/sources";
 import { deNum, dePct, formatSignal, warntEingepreist } from "../src/telegram";
 import { kuerze, nurMedien, sauber } from "../src/text";
 import { berlin, berlinOffset, deStatus, newYorkOffset, usStatus, usFeiertag } from "../src/time";
@@ -29,6 +29,33 @@ describe("Quellen", () => {
     expect(fr[0].externalId).toBe("2026-99999");
     expect(fr[0].text).toContain("EO 14999");
     expect(fr[0].publishedAt).toBe("2026-12-01T00:00:00.000Z");
+  });
+
+  it("liest den vollen Text eines Erlasses statt nur den Anriss", () => {
+    const menue = '<div class="topper"><svg></svg><ul><li><a href="/x">Executive Orders</a></li></ul>\n\n   <h1>Presidential Actions</h1></div>';
+    const feed = (erwaegungen: string) => `<rss><channel><item><title>ADJUSTING IMPORTS OF COPPER</title><link>https://wh.test/kupfer</link>
+      <pubDate>Thu, 31 Dec 2026 02:39:01 +0000</pubDate><category>Proclamations</category><guid>g1</guid>
+      <description><![CDATA[<p>BY THE PRESIDENT OF THE UNITED STATES OF AMERICA A PROCLAMATION 1.  In Proclamation 10962 I found [&#8230;]</p>
+<p>The post <a href="u">ADJUSTING IMPORTS OF COPPER</a> appeared first on <a href="w">The White House</a>.</p>]]></description>
+      <content:encoded><![CDATA[${menue}<p class="c">BY THE PRESIDENT OF THE UNITED STATES OF AMERICA</p>
+
+<p>A PROCLAMATION</p><p>1.&nbsp; In Proclamation 10962 I found this (threat).${erwaegungen}</p>
+<p>NOW, THEREFORE, I, DONALD J. TRUMP, proclaim: a 15 percent tariff from January 1, 2027.</p>
+<p>The post <a href="u">ADJUSTING IMPORTS OF COPPER</a> appeared first on <a href="w">The White House</a>.</p>]]></content:encoded></item></channel></rss>`;
+    const kurz = parseWhiteHouseFeed(feed(""))[0];
+    expect(kurz.text).toBe("ADJUSTING IMPORTS OF COPPER\n[Proclamations]\nBY THE PRESIDENT OF THE UNITED STATES OF AMERICA\nA PROCLAMATION\n"
+      + "1. In Proclamation 10962 I found this (threat).\nNOW, THEREFORE, I, DONALD J. TRUMP, proclaim: a 15 percent tariff from January 1, 2027.");
+    // sehr lang: Anfang und Anordnung bleiben, die Erwaegungsgruende dazwischen fallen weg
+    const lang = parseWhiteHouseFeed(feed(" whereas".repeat(5000)))[0];
+    expect(lang.text.length).toBeLessThan(ERLASS_MAX + 200);
+    expect(lang.text).toContain("[...]\nNOW, THEREFORE");
+    expect(itemBlock(lang)).toContain("15 percent tariff from January 1, 2027.");
+    // ohne vollen Text oder bei unbekanntem Aufbau bleibt es beim Anriss
+    const ohne = parseWhiteHouseFeed(feed("").replace(/<content:encoded>[\s\S]*<\/content:encoded>/, ""))[0];
+    expect(ohne.text).toContain("I found […]");
+    expect(ohne.text).not.toContain("NOW, THEREFORE");
+    expect(erlassText("<p>Ganz anderer Inhalt</p>", "BY THE PRESIDENT OF THE UNITED STATES")).toBeNull();
+    expect(erlassText("", "")).toBeNull();
   });
 
   it("entfernt HTML und Entities", () => {

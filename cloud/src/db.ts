@@ -93,7 +93,7 @@ export async function setStatus(db: D1Database, id: number, status: string): Pro
 }
 
 export async function recentContext(db: D1Database, row: ItemRow, limit = 50): Promise<string> {
-  const rows = await db.prepare("SELECT source, published_at, text FROM items WHERE published_at<=? AND id!=?"
+  const rows = await db.prepare("SELECT source, published_at, substr(text,1,600) AS text FROM items WHERE published_at<=? AND id!=?"
     + " ORDER BY published_at DESC LIMIT ?").bind(row.published_at, row.id, limit)
     .all<{ source: string; published_at: string; text: string }>();
   if (!rows.results.length) return "(keine)";

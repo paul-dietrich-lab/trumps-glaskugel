@@ -46,7 +46,7 @@ export async function ladeDashboard(db: D1Database, now: Date, o: { beobachten: 
     db.prepare("SELECT i.published_at, i.text, i.url, s.symbol, s.name, s.richtung, s.horizont, s.score, s.vorlauf_24h,"
       + ` s.warnung_eingepreist, ${rendite(1)} AS r1, ${rendite(24)} AS r24, ${rendite(120)} AS r120`
       + " FROM signals s JOIN items i ON i.id=s.item_id WHERE s.gesendet=1 ORDER BY s.id DESC LIMIT 20"),
-    db.prepare("SELECT i.source, i.published_at, i.text, i.url, i.status,"
+    db.prepare("SELECT i.source, i.published_at, substr(i.text,1,600) AS text, i.url, i.status,"
       + " (SELECT json_extract(a.prefilter_json,'$.grund') FROM analyses a WHERE a.item_id=i.id ORDER BY a.id DESC LIMIT 1) AS grund"
       + " FROM items i WHERE i.status NOT IN ('uebersprungen','test') ORDER BY i.published_at DESC LIMIT 25"),
     db.prepare("SELECT source, MAX(published_at) AS p FROM items GROUP BY source"),

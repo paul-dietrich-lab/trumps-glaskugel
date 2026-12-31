@@ -41,6 +41,13 @@ export function tag(xml: string, local: string, anyPrefix = true): string {
   return m ? unCdata(m[1]) : "";
 }
 
+/** <content:encoded> ohne Regex herausschneiden: Der Inhalt ist gross und enthaelt selbst HTML. */
+function inhaltVon(item: string): string {
+  const a = item.indexOf("<content:encoded>");
+  const e = item.indexOf("</content:encoded>", a);
+  return a < 0 || e < 0 ? "" : unCdata(item.slice(a + 17, e));
+}
+
 function attrs(tagText: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const m of tagText.matchAll(/([\w:-]+)="([^"]*)"/g)) out[m[1]] = decodeEntities(m[2]);
@@ -86,6 +93,29 @@ export function parseTruthFeed(xml: string): Item[] {
   return items;
 }
 
+/** Hoechstlaenge eines Erlasstextes fuer Claude (rund 4.000 Token). */
+export const ERLASS_MAX = 16_000;
+const ERLASS_KOPF = 2_500;
+
+/**
+ * Voller Erlasstext aus <content:encoded>. Davor stehen dort Menue und Suchfeld, deshalb beginnt der Text an der Stelle, mit
+ * der auch der Anriss beginnt. Wird sie nicht gefunden: null (dann bleibt es beim Anriss). Sehr lange Erlasse behalten den
+ * Anfang und den Teil ab der eigentlichen Anordnung ("NOW, THEREFORE"), denn Zollsatz und Datum stehen erst dort.
+ */
+export function erlassText(inhalt: string, anriss: string): string | null {
+  const anker = anriss.replace(/\s+/g, "").slice(0, 40);
+  if (anker.length < 20) return null;
+  const text = stripHtml(inhalt.replace(/<\/(h[1-6]|li|tr|div)>/gi, "\n")).replace(/[^\S\n]+/g, " ").replace(/\s*\n\s*/g, "\n");
+  const muster = [...anker].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*");
+  const start = text.search(new RegExp(muster));
+  if (start < 0) return null;
+  const voll = text.slice(start).replace(/\nThe post [^\n]* appeared first on [^\n]*$/, "").trim();
+  if (voll.length <= ERLASS_MAX) return voll;
+  const ab = voll.search(/NOW,?\s+THEREFORE/i);
+  if (ab <= ERLASS_KOPF) return kuerze(voll, ERLASS_MAX);
+  return `${kuerze(voll, ERLASS_KOPF)}\n[...]\n${kuerze(voll.slice(ab), ERLASS_MAX - ERLASS_KOPF - 10)}`;
+}
+
 export function parseWhiteHouseFeed(xml: string): Item[] {
   const out: Item[] = [];
   for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
@@ -98,7 +128,8 @@ export function parseWhiteHouseFeed(xml: string): Item[] {
       source: "whitehouse",
       externalId: tag(it, "guid", false) || link,
       publishedAt: new Date(tag(it, "pubDate", false)).toISOString(),
-      text: kuerze(`${title}\n[${cats.join(", ")}]\n${summary}`, 4000),
+      // erst beim Lesen berechnet: Der Lauf braucht den Text nur fuer neue Eintraege, das spart je Erlass rund 1 ms Rechenzeit
+      get text() { return `${title}\n[${cats.join(", ")}]\n${erlassText(inhaltVon(it), summary) ?? kuerze(summary, 4000)}`; },
       url: link,
       kind: "presidential_action",
       imageUrls: [],
